@@ -1,0 +1,18 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Own process-scoped infrastructure resources here.
+
+    LadybugDB will be opened exactly once by the API process in stage 2. The
+    lifespan boundary is established now so probes and later repositories share
+    the same lifecycle contract.
+    """
+    app.state.ready = True
+    yield
+    app.state.ready = False
+

@@ -1,0 +1,36 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "WeaveMind"
+    app_env: str = "development"
+    app_host: str = "127.0.0.1"
+    app_port: int = 8000
+    api_prefix: str = "/api/v1"
+    database_url: str = "sqlite+aiosqlite:///./data/sqlite/weavemind.db"
+    ladybug_database_path: Path = Path("./data/ladybug/weavemind.lbug")
+    object_store_path: Path = Path("./data/objects")
+    report_store_path: Path = Path("./data/reports")
+    session_secret: str = Field(default="development-only-change-me", min_length=16)
+    internal_api_token: str = Field(default="development-internal-token", min_length=16)
+    ai_provider: str = "disabled"
+    ai_base_url: str | None = None
+    ai_api_key: str | None = None
+    ai_model: str | None = None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
