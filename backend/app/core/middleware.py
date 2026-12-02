@@ -31,6 +31,12 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
         elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=()"
+        )
         logger.info(
             "request method=%s path=%s status=%s duration_ms=%s request_id=%s",
             request.method,

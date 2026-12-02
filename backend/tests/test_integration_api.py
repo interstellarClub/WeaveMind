@@ -84,6 +84,12 @@ async def test_qq_pairing_ingestion_outbox_and_revoke(
     assert pairing.status_code == 201
     code = pairing.json()["code"]
     headers = {"X-Internal-Token": get_settings().internal_api_token}
+    unauthorized = await client.post(
+        "/internal/v1/channel-events/qq",
+        headers={"X-Internal-Token": "wrong-token"},
+        json=qq_event(event_id="qq-unauthorized", text="ignored"),
+    )
+    assert unauthorized.status_code == 401
 
     bound = await client.post(
         "/internal/v1/channel-events/qq",

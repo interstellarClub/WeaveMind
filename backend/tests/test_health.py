@@ -12,3 +12,5 @@ def test_health() -> None:
         "service": "WeaveMind",
         "version": "0.1.0",
     }
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
