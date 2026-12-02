@@ -137,6 +137,17 @@ class GraphOverview(BaseModel):
     pending_relations: int
 
 
+class GraphCommunity(BaseModel):
+    community_id: str
+    node_ids: list[str]
+    size: int
+    top_tags: list[str]
+
+
+class GraphCommunities(BaseModel):
+    communities: list[GraphCommunity]
+
+
 class GovernanceDecision(BaseModel):
     decision: str
     reason: str | None = Field(default=None, max_length=1000)

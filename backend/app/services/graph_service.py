@@ -16,6 +16,8 @@ from app.repositories.sql.models import (
 )
 from app.schemas.graph import (
     GovernancePending,
+    GraphCommunities,
+    GraphCommunity,
     GraphOverview,
     MergeNodesRequest,
     NodeCreate,
@@ -319,6 +321,60 @@ class GraphService:
 
     async def overview(self) -> GraphOverview:
         return GraphOverview.model_validate(await self.repository.overview(self.user.id))
+
+    async def communities(self) -> GraphCommunities:
+        nodes = await self.list_nodes(limit=300, include_archived=False)
+        relations = await self.repository.all_relations(self.user.id)
+        node_by_id = {node.node_id: node for node in nodes}
+        adjacency: dict[str, set[str]] = {node.node_id: set() for node in nodes}
+        for relation in relations:
+            if (
+                relation["status"] == RelationStatus.PROMOTED
+                and relation["source_node_id"] in adjacency
+                and relation["target_node_id"] in adjacency
+            ):
+                adjacency[relation["source_node_id"]].add(relation["target_node_id"])
+                adjacency[relation["target_node_id"]].add(relation["source_node_id"])
+        visited: set[str] = set()
+        communities: list[GraphCommunity] = []
+        for node_id in adjacency:
+            if node_id in visited:
+                continue
+            stack = [node_id]
+            members = []
+            while stack:
+                current = stack.pop()
+                if current in visited:
+                    continue
+                visited.add(current)
+                members.append(current)
+                stack.extend(adjacency[current] - visited)
+            tag_counts: dict[str, int] = {}
+            for member_id in members:
+                for tag in node_by_id[member_id].entity_tags:
+                    tag_counts[tag] = tag_counts.get(tag, 0) + 1
+            top_tags = [
+                tag
+                for tag, _count in sorted(
+                    tag_counts.items(),
+                    key=lambda item: (-item[1], item[0]),
+                )[:5]
+            ]
+            communities.append(
+                GraphCommunity(
+                    community_id=f"community_{len(communities) + 1}",
+                    node_ids=members,
+                    size=len(members),
+                    top_tags=top_tags,
+                )
+            )
+        return GraphCommunities(
+            communities=sorted(
+                communities,
+                key=lambda item: item.size,
+                reverse=True,
+            )
+        )
 
     async def pending(self) -> GovernancePending:
         nodes = await self.repository.list_pending_nodes(self.user.id)

@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 
 from app.api.deps import CurrentUser, DatabaseSession, GraphStoreDep
-from app.schemas.graph import GraphOverview, SubgraphResponse
+from app.schemas.graph import GraphCommunities, GraphOverview, SubgraphResponse
 from app.services.graph_service import GraphService
 
 router = APIRouter(prefix="/graph", tags=["graph"])
@@ -47,3 +47,13 @@ async def subgraph(
         include_candidates=include_candidates,
         relation_types=set(relation_types) if relation_types else None,
     )
+
+
+@router.get("/communities", response_model=GraphCommunities)
+async def communities(
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> GraphCommunities:
+    return await service(request, db, user, graph_store).communities()

@@ -8,7 +8,7 @@ from app.ai.providers import ChatModel, build_chat_model
 from app.core.config import get_settings
 from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationType
-from app.repositories.sql.models import Job, TaskStep
+from app.repositories.sql.models import EvidenceSnapshot, Job, TaskStep
 from app.repositories.sql.session import SessionLocal
 from app.services.event_service import EventService
 from app.services.report_service import create_workflow_report
@@ -119,6 +119,16 @@ async def process_job(
                 "center": center.model_dump(mode="json"),
                 "related_nodes": [node.model_dump(mode="json") for node in graph_context.nodes[1:]],
             }
+            snapshot = EvidenceSnapshot(
+                task_id=job.id,
+                snapshot_json={
+                    **context,
+                    "captured_at": datetime.now(UTC).isoformat(),
+                },
+            )
+            session.add(snapshot)
+            await session.flush()
+            await session.commit()
             privacy = PrivacyLevel(center.privacy_level)
             model = build_chat_model(settings)
             steps = plan_for(job.type)
@@ -198,6 +208,7 @@ async def process_job(
                 center=center,
                 outputs=outputs,
                 candidate_nodes=created_nodes,
+                evidence_snapshot_id=snapshot.id,
             )
             await _emit(
                 session,
@@ -215,6 +226,7 @@ async def process_job(
                 "next_action": synthesis.get("next_action", ""),
                 "model": model.name,
                 "report_id": report.id,
+                "evidence_snapshot_id": snapshot.id,
             }
             job.last_error_code = None
             job.last_error_summary = None

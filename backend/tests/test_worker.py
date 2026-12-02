@@ -5,7 +5,15 @@ from pathlib import Path
 import pytest
 from app.domain.nodes import NodeStatus, NodeType
 from app.domain.relations import RelationStatus, RelationType
-from app.repositories.sql.models import Base, Job, Report, TaskEvent, TaskStep, User
+from app.repositories.sql.models import (
+    Base,
+    EvidenceSnapshot,
+    Job,
+    Report,
+    TaskEvent,
+    TaskStep,
+    User,
+)
 from app.schemas.graph import NodeResponse, RelationResponse, SubgraphResponse
 from app.services.report_service import ReportService
 from app.worker.main import claim_job, recover_expired_jobs
@@ -151,10 +159,14 @@ async def test_worker_runs_dag_and_creates_candidates(
             ).all()
         )
         report = await db.scalar(select(Report).where(Report.task_id == job_id))
+        snapshot = await db.scalar(
+            select(EvidenceSnapshot).where(EvidenceSnapshot.task_id == job_id)
+        )
     assert job is not None
     assert job.status == "succeeded"
     assert job.result_json["candidate_node_ids"]
     assert job.result_json["report_id"] == report.id
+    assert job.result_json["evidence_snapshot_id"] == snapshot.id
     assert step_count == 6
     assert {"task.started", "task.step.completed", "task.completed"} <= event_types
     assert client.nodes

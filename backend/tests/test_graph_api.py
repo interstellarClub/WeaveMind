@@ -140,6 +140,13 @@ async def test_graph_crud_governance_and_subgraph(
     assert decision.json()["status"] == "promoted"
     assert decision.json()["version"] == 2
 
+    communities = await client.get("/api/v1/graph/communities")
+    assert communities.status_code == 200
+    assert any(
+        set(item["node_ids"]) == {first_node["node_id"], second_node["node_id"]}
+        for item in communities.json()["communities"]
+    )
+
     update = await client.patch(
         f"/api/v1/nodes/{first_node['node_id']}",
         json={

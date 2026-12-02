@@ -275,3 +275,12 @@ class GraphRepository:
             "relation_count": int(relation_rows[0][0]),
             "pending_relations": int(relation_rows[0][1]),
         }
+
+    async def all_relations(self, owner_id: str) -> list[dict[str, Any]]:
+        rows = await self.store.read(
+            f"""MATCH (a:KnowledgeNode)-[r:KnowledgeRelation]->(b:KnowledgeNode)
+            WHERE a.owner_id = $owner_id
+            RETURN {_RELATION_SELECT}""",
+            {"owner_id": owner_id},
+        )
+        return [_relation_from_row(row) for row in rows]

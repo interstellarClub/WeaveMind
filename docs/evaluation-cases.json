@@ -1,0 +1,25 @@
+{
+  "documents": [
+    {
+      "id": "doc_conflict",
+      "text": "知识图谱需要主动发现观点冲突与知识矛盾，并保留证据链。"
+    },
+    {
+      "id": "doc_battery",
+      "text": "可穿戴设备的核心约束是电池续航、重量与充电体验。"
+    },
+    {
+      "id": "doc_accessibility",
+      "text": "无障碍空间理解帮助视障用户识别路线、障碍物与安全区域。"
+    }
+  ],
+  "queries": [
+    { "text": "如何发现观点冲突", "expected": "doc_conflict" },
+    { "text": "知识关系需要证据", "expected": "doc_conflict" },
+    { "text": "穿戴设备电池续航", "expected": "doc_battery" },
+    { "text": "减轻设备重量", "expected": "doc_battery" },
+    { "text": "视障导航与障碍识别", "expected": "doc_accessibility" },
+    { "text": "安全路线识别", "expected": "doc_accessibility" }
+  ]
+}
+

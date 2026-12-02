@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.repositories.sql.models import Job, Report, ReportCitation, User
+from app.repositories.sql.models import Job, Report, ReportCitation, SourceRecord, User
 from app.schemas.graph import NodeResponse
 from app.schemas.report import CitationResponse, ReportDetail, ReportResponse
 from app.services.object_store import ObjectStore
@@ -18,6 +18,7 @@ def build_markdown_report(
     center: NodeResponse,
     outputs: dict[str, Any],
     candidate_nodes: list[NodeResponse],
+    evidence_snapshot_id: str | None = None,
 ) -> str:
     synthesis = outputs.get("synthesizer", {})
     critic = outputs.get("critic", {})
@@ -28,6 +29,7 @@ def build_markdown_report(
         f"- 工作流：`{job.type}`",
         f"- 中心节点：`{center.node_id}`",
         f"- 证据来源：{', '.join(center.source_ids) if center.source_ids else '用户手动节点'}",
+        f"- 证据快照：`{evidence_snapshot_id or '未生成'}`",
         "",
         "## 研究问题",
         "",
@@ -84,6 +86,7 @@ async def create_workflow_report(
     center: NodeResponse,
     outputs: dict[str, Any],
     candidate_nodes: list[NodeResponse],
+    evidence_snapshot_id: str | None = None,
 ) -> Report:
     settings = get_settings()
     markdown = build_markdown_report(
@@ -91,6 +94,7 @@ async def create_workflow_report(
         center=center,
         outputs=outputs,
         candidate_nodes=candidate_nodes,
+        evidence_snapshot_id=evidence_snapshot_id,
     )
     object_id = ObjectStore(settings.report_store_path).put_bytes(markdown.encode("utf-8"))
     report = Report(
@@ -102,7 +106,18 @@ async def create_workflow_report(
     )
     session.add(report)
     await session.flush()
-    for index, source_id in enumerate(center.source_ids, start=1):
+    verified_source_ids: list[str] = []
+    if center.source_ids:
+        verified_source_ids = list(
+            (
+                await session.scalars(
+                    select(SourceRecord.id).where(
+                        SourceRecord.id.in_(center.source_ids)
+                    )
+                )
+            ).all()
+        )
+    for index, source_id in enumerate(verified_source_ids, start=1):
         session.add(
             ReportCitation(
                 report_id=report.id,
