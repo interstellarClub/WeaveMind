@@ -39,6 +39,22 @@ async def create_node(
     return await _service(request, db, user, graph_store).create_node(payload)
 
 
+@router.get("", response_model=list[NodeResponse])
+async def list_nodes(
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+    limit: int = 100,
+    include_archived: bool = False,
+) -> list[NodeResponse]:
+    bounded_limit = min(max(limit, 1), 300)
+    return await _service(request, db, user, graph_store).list_nodes(
+        limit=bounded_limit,
+        include_archived=include_archived,
+    )
+
+
 @router.get("/{node_id}", response_model=NodeResponse)
 async def get_node(
     node_id: str,

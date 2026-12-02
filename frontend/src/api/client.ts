@@ -1,0 +1,104 @@
+import type {
+  EventRecord,
+  GraphOverview,
+  NodeCreatePayload,
+  NodeRecord,
+  NodeUpdatePayload,
+  PendingGovernance,
+  RelationCreatePayload,
+  RelationRecord,
+  Subgraph,
+  User,
+} from "../types";
+
+const API_PREFIX = "/api/v1";
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details: unknown;
+
+  constructor(status: number, message: string, code = "request_failed", details?: unknown) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch(`${API_PREFIX}${path}`, {
+    ...init,
+    headers,
+    credentials: "same-origin",
+  });
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = body.error ?? {};
+    throw new ApiError(
+      response.status,
+      error.message ?? "请求失败",
+      error.code,
+      error.details,
+    );
+  }
+  return body as T;
+}
+
+export const api = {
+  me: () => request<User>("/auth/me"),
+  login: (username: string, password: string) =>
+    request<{ user: User; expires_at: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  overview: () => request<GraphOverview>("/graph/overview"),
+  nodes: (includeArchived = false) =>
+    request<NodeRecord[]>(`/nodes?limit=300&include_archived=${includeArchived}`),
+  node: (nodeId: string) => request<NodeRecord>(`/nodes/${nodeId}`),
+  createNode: (payload: NodeCreatePayload) =>
+    request<NodeRecord>("/nodes", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateNode: (nodeId: string, payload: NodeUpdatePayload) =>
+    request<NodeRecord>(`/nodes/${nodeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  subgraph: (centerNodeId: string, depth: number, includeCandidates: boolean) =>
+    request<Subgraph>(
+      `/graph/subgraph?center_node_id=${encodeURIComponent(centerNodeId)}` +
+        `&depth=${depth}&include_candidates=${includeCandidates}`,
+    ),
+  createRelation: (payload: RelationCreatePayload) =>
+    request<RelationRecord>("/relations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  pending: () => request<PendingGovernance>("/governance/pending"),
+  decideNode: (nodeId: string, decision: "confirm" | "reject", version: number) =>
+    request<NodeRecord>(`/governance/nodes/${nodeId}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ decision, expected_version: version }),
+    }),
+  decideRelation: (
+    relationId: string,
+    decision: "confirm" | "reject",
+    version: number,
+  ) =>
+    request<RelationRecord>(`/governance/relations/${relationId}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ decision, expected_version: version }),
+    }),
+  events: (after = 0) => request<EventRecord[]>(`/events?after=${after}&limit=100`),
+};
+

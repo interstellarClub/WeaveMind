@@ -1,0 +1,65 @@
+import asyncio
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter, Query
+from fastapi.responses import StreamingResponse
+
+from app.api.deps import CurrentUser, DatabaseSession
+from app.schemas.events import EventResponse
+from app.services.event_service import GLOBAL_EVENT_BROKER, EventService, encode_sse
+
+router = APIRouter(prefix="/events", tags=["events"])
+
+
+@router.get("/stream")
+async def stream_events(
+    db: DatabaseSession,
+    user: CurrentUser,
+    after: int = Query(default=0, ge=0),
+) -> StreamingResponse:
+    service = EventService(
+        db,
+        user_id=user.id,
+        broker=GLOBAL_EVENT_BROKER,
+    )
+
+    async def generate() -> AsyncIterator[str]:
+        last_sequence = after
+        queue = GLOBAL_EVENT_BROKER.register()
+        try:
+            for event in await service.list_after(last_sequence):
+                last_sequence = event.sequence
+                yield encode_sse(event)
+            while True:
+                try:
+                    event = await asyncio.wait_for(
+                        queue.get(),
+                        timeout=15,
+                    )
+                except TimeoutError:
+                    yield ": heartbeat\n\n"
+                    continue
+                if event.sequence > last_sequence:
+                    last_sequence = event.sequence
+                    yield encode_sse(event)
+        finally:
+            GLOBAL_EVENT_BROKER.unregister(queue)
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("", response_model=list[EventResponse])
+async def event_history(
+    db: DatabaseSession,
+    user: CurrentUser,
+    after: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[EventResponse]:
+    return await EventService(db, user_id=user.id).list_after(after, limit)

@@ -28,6 +28,7 @@ from app.schemas.graph import (
     SubgraphResponse,
 )
 from app.services.audit_service import write_audit
+from app.services.event_service import EventService
 
 
 def _snapshot(payload: NodeResponse | RelationResponse) -> dict[str, Any]:
@@ -72,7 +73,13 @@ class GraphService:
             after_ref=_snapshot(result),
             request_id=self.request_id,
         )
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "node.created",
+            {"node": _snapshot(result)},
+        )
         await self.db.commit()
+        event_service.broadcast(event)
         return result
 
     async def get_node(self, node_id: str) -> NodeResponse:
@@ -80,6 +87,19 @@ class GraphService:
         if node is None:
             raise AppError(404, "node_not_found", "节点不存在")
         return NodeResponse.model_validate(node)
+
+    async def list_nodes(
+        self,
+        *,
+        limit: int = 100,
+        include_archived: bool = False,
+    ) -> list[NodeResponse]:
+        rows = await self.repository.list_nodes(
+            self.user.id,
+            limit=limit,
+            include_archived=include_archived,
+        )
+        return [NodeResponse.model_validate(row) for row in rows]
 
     async def update_node(
         self,
@@ -127,7 +147,13 @@ class GraphService:
             after_ref=_snapshot(result),
             request_id=self.request_id,
         )
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "node.updated",
+            {"node": _snapshot(result)},
+        )
         await self.db.commit()
+        event_service.broadcast(event)
         return result
 
     async def archive_node(self, node_id: str, expected_version: int) -> NodeResponse:
@@ -165,7 +191,13 @@ class GraphService:
             after_ref=_snapshot(result),
             request_id=self.request_id,
         )
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "relation.created",
+            {"relation": _snapshot(result)},
+        )
         await self.db.commit()
+        event_service.broadcast(event)
         return result
 
     async def get_relation(self, relation_id: str) -> RelationResponse:
@@ -218,7 +250,13 @@ class GraphService:
             after_ref=_snapshot(result),
             request_id=self.request_id,
         )
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "relation.updated",
+            {"relation": _snapshot(result)},
+        )
         await self.db.commit()
+        event_service.broadcast(event)
         return result
 
     async def reject_relation(self, relation_id: str, expected_version: int) -> RelationResponse:
@@ -471,7 +509,13 @@ class GraphService:
             after_ref=_snapshot(result),
             request_id=self.request_id,
         )
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "node.updated",
+            {"node": _snapshot(result)},
+        )
         await self.db.commit()
+        event_service.broadcast(event)
         return result
 
     async def _transition_relation(
@@ -511,7 +555,13 @@ class GraphService:
             after_ref=_snapshot(result),
             request_id=self.request_id,
         )
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "relation.updated",
+            {"relation": _snapshot(result)},
+        )
         await self.db.commit()
+        event_service.broadcast(event)
         return result
 
     async def _record_node_version(self, node: NodeResponse, reason: str) -> None:

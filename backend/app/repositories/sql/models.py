@@ -125,7 +125,8 @@ class TaskEvent(Base):
     __tablename__ = "task_events"
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("evt"))
-    task_id: Mapped[str] = mapped_column(ForeignKey("jobs.id"), index=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id"), index=True)
     sequence: Mapped[int] = mapped_column(Integer)
     event_type: Mapped[str] = mapped_column(String(80), index=True)
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

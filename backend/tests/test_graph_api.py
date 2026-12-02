@@ -116,6 +116,17 @@ async def test_graph_crud_governance_and_subgraph(
     assert overview.json()["pending_nodes"] == 1
     assert overview.json()["pending_relations"] == 1
 
+    nodes = await client.get("/api/v1/nodes")
+    assert nodes.status_code == 200
+    assert len(nodes.json()) == 2
+
+    events = await client.get("/api/v1/events")
+    assert events.status_code == 200
+    assert {event["type"] for event in events.json()} >= {
+        "node.created",
+        "relation.created",
+    }
+
     pending = await client.get("/api/v1/governance/pending")
     assert pending.status_code == 200
     assert len(pending.json()["nodes"]) == 1

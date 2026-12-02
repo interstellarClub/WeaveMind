@@ -119,6 +119,26 @@ class GraphRepository:
         )
         return [_node_from_row(row) for row in rows]
 
+    async def list_nodes(
+        self,
+        owner_id: str,
+        *,
+        limit: int,
+        include_archived: bool,
+    ) -> list[dict[str, Any]]:
+        status_filter = (
+            "" if include_archived else "WHERE n.status <> 'archived' AND n.status <> 'rejected'"
+        )
+        rows = await self.store.read(
+            f"""MATCH (n:KnowledgeNode {{owner_id: $owner_id}})
+            {status_filter}
+            RETURN {_NODE_SELECT}
+            ORDER BY n.updated_at DESC
+            LIMIT $limit""",
+            {"owner_id": owner_id, "limit": limit},
+        )
+        return [_node_from_row(row) for row in rows]
+
     async def update_node(
         self,
         node_id: str,
