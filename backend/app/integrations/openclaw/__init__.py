@@ -1,2 +1,1 @@
 """OpenClaw channel adaptation boundary."""
-

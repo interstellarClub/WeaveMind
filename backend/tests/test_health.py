@@ -12,4 +12,3 @@ def test_health() -> None:
         "service": "WeaveMind",
         "version": "0.1.0",
     }
-

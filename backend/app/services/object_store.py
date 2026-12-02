@@ -29,4 +29,3 @@ class ObjectStore:
 
     def exists(self, digest: str) -> bool:
         return self.path_for(digest).is_file()
-

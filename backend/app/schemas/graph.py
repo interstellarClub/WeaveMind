@@ -1,0 +1,148 @@
+from datetime import datetime
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.domain.nodes import NodeStatus, NodeType
+from app.domain.privacy import PrivacyLevel
+from app.domain.relations import RelationStatus, RelationType
+
+
+class NodeCreate(BaseModel):
+    type: NodeType
+    title: str = Field(min_length=1, max_length=300)
+    content: str = Field(min_length=1)
+    content_summary: str = Field(default="", max_length=2000)
+    entity_tags: list[str] = Field(default_factory=list)
+    status: NodeStatus = NodeStatus.PROMOTED
+    privacy_level: PrivacyLevel = PrivacyLevel.L1
+    source_ids: list[str] = Field(default_factory=list)
+    layout_x: float | None = None
+    layout_y: float | None = None
+
+    @model_validator(mode="after")
+    def validate_manual_status(self) -> "NodeCreate":
+        if self.status not in {NodeStatus.STAGED, NodeStatus.PROMOTED}:
+            raise ValueError("user-created nodes may only start as staged or promoted")
+        return self
+
+
+class NodeUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    content: str | None = Field(default=None, min_length=1)
+    content_summary: str | None = Field(default=None, max_length=2000)
+    type: NodeType | None = None
+    entity_tags: list[str] | None = None
+    privacy_level: PrivacyLevel | None = None
+    layout_x: float | None = None
+    layout_y: float | None = None
+    expected_version: int = Field(ge=1)
+    change_reason: str | None = Field(default=None, max_length=1000)
+
+
+class NodeResponse(BaseModel):
+    node_id: str
+    owner_id: str
+    type: NodeType
+    title: str
+    content: str
+    content_summary: str
+    entity_tags: list[str]
+    status: NodeStatus
+    privacy_level: PrivacyLevel
+    source_ids: list[str]
+    embedding_model: str
+    created_at: datetime
+    updated_at: datetime
+    version: int
+    created_by: str
+    layout_x: float | None = None
+    layout_y: float | None = None
+
+
+class RelationCreate(BaseModel):
+    source_node_id: str
+    target_node_id: str
+    relation_type: RelationType
+    reason: str = Field(default="", max_length=4000)
+    evidence_refs: list[str] = Field(default_factory=list)
+    confidence: float = Field(default=0.5, ge=0, le=1)
+    status: RelationStatus = RelationStatus.QUARANTINED
+
+    @model_validator(mode="after")
+    def nodes_must_differ(self) -> "RelationCreate":
+        if self.source_node_id == self.target_node_id:
+            raise ValueError("a relation must connect two different nodes")
+        if self.status not in {RelationStatus.STAGED, RelationStatus.QUARANTINED}:
+            raise ValueError("new relations must start as staged or quarantined")
+        return self
+
+
+class RelationUpdate(BaseModel):
+    relation_type: RelationType | None = None
+    reason: str | None = Field(default=None, max_length=4000)
+    evidence_refs: list[str] | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    expected_version: int = Field(ge=1)
+    change_reason: str | None = Field(default=None, max_length=1000)
+
+
+class RelationResponse(BaseModel):
+    relation_id: str
+    source_node_id: str
+    target_node_id: str
+    relation_type: RelationType
+    status: RelationStatus
+    confidence: float
+    activity_weight: float
+    evidence_refs: list[str]
+    reason: str
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    version: int
+
+
+class MergeNodesRequest(BaseModel):
+    primary_node_id: str
+    duplicate_node_ids: list[str] = Field(min_length=1)
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    content: str | None = Field(default=None, min_length=1)
+    reason: str = Field(default="合并重复节点", max_length=1000)
+
+
+class SplitNodePart(BaseModel):
+    type: NodeType
+    title: str = Field(min_length=1, max_length=300)
+    content: str = Field(min_length=1)
+    content_summary: str = Field(default="", max_length=2000)
+    entity_tags: list[str] = Field(default_factory=list)
+    privacy_level: PrivacyLevel = PrivacyLevel.L1
+
+
+class SplitNodeRequest(BaseModel):
+    parts: list[SplitNodePart] = Field(min_length=2)
+    reason: str = Field(default="拆分复合观点", max_length=1000)
+
+
+class SubgraphResponse(BaseModel):
+    nodes: list[NodeResponse]
+    relations: list[RelationResponse]
+    depth: int
+
+
+class GraphOverview(BaseModel):
+    node_count: int
+    relation_count: int
+    pending_nodes: int
+    pending_relations: int
+
+
+class GovernanceDecision(BaseModel):
+    decision: str
+    reason: str | None = Field(default=None, max_length=1000)
+    expected_version: int = Field(ge=1)
+
+
+class GovernancePending(BaseModel):
+    nodes: list[NodeResponse]
+    relations: list[RelationResponse]

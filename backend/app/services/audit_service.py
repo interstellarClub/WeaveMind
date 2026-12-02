@@ -28,4 +28,3 @@ async def write_audit(
     db.add(record)
     await db.flush()
     return record
-

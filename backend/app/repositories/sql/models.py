@@ -38,9 +38,7 @@ class UserSession(Base):
     __tablename__ = "user_sessions"
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("ses"))
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -194,9 +192,7 @@ class ReportCitation(Base):
 class Commitment(TimestampMixin, Base):
     __tablename__ = "commitments"
 
-    id: Mapped[str] = mapped_column(
-        String(40), primary_key=True, default=lambda: new_id("commit")
-    )
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("commit"))
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     task_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id"))
     description: Mapped[str] = mapped_column(Text)
@@ -238,9 +234,7 @@ class AppSetting(Base):
     __tablename__ = "app_settings"
 
     key: Mapped[str] = mapped_column(String(160), primary_key=True)
-    value_json: Mapped[dict[str, Any] | list[Any] | str | int | float | bool] = mapped_column(
-        JSON
-    )
+    value_json: Mapped[dict[str, Any] | list[Any] | str | int | float | bool] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -266,4 +260,3 @@ __all__ = [
     "User",
     "UserSession",
 ]
-

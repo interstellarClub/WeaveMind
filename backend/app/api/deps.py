@@ -5,11 +5,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import User
 from app.repositories.sql.session import get_db
 from app.services.auth_service import resolve_session
 
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
+
+
+def get_graph_store(request: Request) -> GraphStore:
+    store = getattr(request.app.state, "graph_store", None)
+    if store is None:
+        raise RuntimeError("graph store is not initialized")
+    return store
+
+
+GraphStoreDep = Annotated[GraphStore, Depends(get_graph_store)]
 
 
 async def get_current_user(
@@ -28,4 +39,3 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
-

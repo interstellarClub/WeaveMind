@@ -1,0 +1,546 @@
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.core.ids import new_id
+from app.domain.nodes import NodeStatus, validate_node_transition
+from app.domain.relations import RelationStatus, validate_relation_transition
+from app.repositories.ladybug.database import GraphStore
+from app.repositories.ladybug.graph_repository import GraphRepository
+from app.repositories.sql.models import (
+    NodeVersion,
+    RelationVersion,
+    User,
+)
+from app.schemas.graph import (
+    GovernancePending,
+    GraphOverview,
+    MergeNodesRequest,
+    NodeCreate,
+    NodeResponse,
+    NodeUpdate,
+    RelationCreate,
+    RelationResponse,
+    RelationUpdate,
+    SplitNodeRequest,
+    SubgraphResponse,
+)
+from app.services.audit_service import write_audit
+
+
+def _snapshot(payload: NodeResponse | RelationResponse) -> dict[str, Any]:
+    return payload.model_dump(mode="json")
+
+
+class GraphService:
+    def __init__(
+        self,
+        graph_store: GraphStore,
+        db: AsyncSession,
+        user: User,
+        *,
+        request_id: str | None = None,
+    ) -> None:
+        self.repository = GraphRepository(graph_store)
+        self.db = db
+        self.user = user
+        self.request_id = request_id
+
+    async def create_node(self, payload: NodeCreate) -> NodeResponse:
+        now = datetime.now(UTC)
+        data = payload.model_dump(mode="json")
+        node = {
+            **data,
+            "node_id": new_id("node"),
+            "owner_id": self.user.id,
+            "created_by": self.user.id,
+            "embedding_model": "",
+            "created_at": now,
+            "updated_at": now,
+            "version": 1,
+        }
+        result = NodeResponse.model_validate(await self.repository.create_node(node))
+        await self._record_node_version(result, "创建节点")
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action="node.created",
+            entity_type="node",
+            entity_id=result.node_id,
+            after_ref=_snapshot(result),
+            request_id=self.request_id,
+        )
+        await self.db.commit()
+        return result
+
+    async def get_node(self, node_id: str) -> NodeResponse:
+        node = await self.repository.get_node(node_id, self.user.id)
+        if node is None:
+            raise AppError(404, "node_not_found", "节点不存在")
+        return NodeResponse.model_validate(node)
+
+    async def update_node(
+        self,
+        node_id: str,
+        payload: NodeUpdate,
+        *,
+        action: str = "node.updated",
+    ) -> NodeResponse:
+        current = await self.get_node(node_id)
+        if current.version != payload.expected_version:
+            raise AppError(
+                409,
+                "version_conflict",
+                "节点已被其他操作修改，请刷新后重试",
+                {"current_version": current.version},
+            )
+        changes = payload.model_dump(
+            mode="json",
+            exclude={"expected_version", "change_reason"},
+            exclude_none=True,
+        )
+        if not changes:
+            raise AppError(400, "empty_update", "没有可更新的字段")
+        changes.update(
+            {
+                "updated_at": datetime.now(UTC),
+                "version": current.version + 1,
+            }
+        )
+        updated = await self.repository.update_node(node_id, self.user.id, changes)
+        if updated is None:
+            raise AppError(404, "node_not_found", "节点不存在")
+        result = NodeResponse.model_validate(updated)
+        await self._record_node_version(
+            result,
+            payload.change_reason or "更新节点",
+        )
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action=action,
+            entity_type="node",
+            entity_id=node_id,
+            before_ref=_snapshot(current),
+            after_ref=_snapshot(result),
+            request_id=self.request_id,
+        )
+        await self.db.commit()
+        return result
+
+    async def archive_node(self, node_id: str, expected_version: int) -> NodeResponse:
+        current = await self.get_node(node_id)
+        return await self._transition_node(
+            current,
+            NodeStatus.ARCHIVED,
+            "归档节点",
+            "node.archived",
+            expected_version,
+        )
+
+    async def create_relation(self, payload: RelationCreate) -> RelationResponse:
+        await self.get_node(payload.source_node_id)
+        await self.get_node(payload.target_node_id)
+        now = datetime.now(UTC)
+        relation = {
+            **payload.model_dump(mode="json"),
+            "relation_id": new_id("rel"),
+            "owner_id": self.user.id,
+            "activity_weight": 0.0,
+            "created_by": self.user.id,
+            "created_at": now,
+            "updated_at": now,
+            "version": 1,
+        }
+        result = RelationResponse.model_validate(await self.repository.create_relation(relation))
+        await self._record_relation_version(result, "创建候选关系")
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action="relation.created",
+            entity_type="relation",
+            entity_id=result.relation_id,
+            after_ref=_snapshot(result),
+            request_id=self.request_id,
+        )
+        await self.db.commit()
+        return result
+
+    async def get_relation(self, relation_id: str) -> RelationResponse:
+        relation = await self.repository.get_relation(relation_id, self.user.id)
+        if relation is None:
+            raise AppError(404, "relation_not_found", "关系不存在")
+        return RelationResponse.model_validate(relation)
+
+    async def update_relation(
+        self,
+        relation_id: str,
+        payload: RelationUpdate,
+    ) -> RelationResponse:
+        current = await self.get_relation(relation_id)
+        if current.version != payload.expected_version:
+            raise AppError(
+                409,
+                "version_conflict",
+                "关系已被其他操作修改，请刷新后重试",
+                {"current_version": current.version},
+            )
+        changes = payload.model_dump(
+            mode="json",
+            exclude={"expected_version", "change_reason"},
+            exclude_none=True,
+        )
+        if not changes:
+            raise AppError(400, "empty_update", "没有可更新的字段")
+        changes.update(
+            {
+                "updated_at": datetime.now(UTC),
+                "version": current.version + 1,
+            }
+        )
+        updated = await self.repository.update_relation(relation_id, self.user.id, changes)
+        if updated is None:
+            raise AppError(404, "relation_not_found", "关系不存在")
+        result = RelationResponse.model_validate(updated)
+        await self._record_relation_version(
+            result,
+            payload.change_reason or "更新关系",
+        )
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action="relation.updated",
+            entity_type="relation",
+            entity_id=relation_id,
+            before_ref=_snapshot(current),
+            after_ref=_snapshot(result),
+            request_id=self.request_id,
+        )
+        await self.db.commit()
+        return result
+
+    async def reject_relation(self, relation_id: str, expected_version: int) -> RelationResponse:
+        current = await self.get_relation(relation_id)
+        return await self._transition_relation(
+            current,
+            RelationStatus.REJECTED,
+            "拒绝关系",
+            "relation.rejected",
+            expected_version,
+        )
+
+    async def relations_for_node(self, node_id: str) -> list[RelationResponse]:
+        await self.get_node(node_id)
+        rows = await self.repository.list_relations_for_node(node_id, self.user.id)
+        return [RelationResponse.model_validate(row) for row in rows]
+
+    async def subgraph(
+        self,
+        center_node_id: str,
+        *,
+        depth: int,
+        include_candidates: bool,
+        relation_types: set[str] | None = None,
+    ) -> SubgraphResponse:
+        if depth < 0 or depth > 3:
+            raise AppError(400, "invalid_depth", "子图深度必须在 0 到 3 之间")
+        center = await self.get_node(center_node_id)
+        nodes = {center.node_id: center}
+        relations: dict[str, RelationResponse] = {}
+        frontier = {center.node_id}
+
+        for _ in range(depth):
+            next_frontier: set[str] = set()
+            for node_id in frontier:
+                for item in await self.repository.list_relations_for_node(node_id, self.user.id):
+                    relation = RelationResponse.model_validate(item)
+                    if not include_candidates and relation.status != RelationStatus.PROMOTED:
+                        continue
+                    if relation_types and relation.relation_type.value not in relation_types:
+                        continue
+                    relations[relation.relation_id] = relation
+                    other_id = (
+                        relation.target_node_id
+                        if relation.source_node_id == node_id
+                        else relation.source_node_id
+                    )
+                    if other_id not in nodes:
+                        other = await self.repository.get_node(other_id, self.user.id)
+                        if other is not None:
+                            nodes[other_id] = NodeResponse.model_validate(other)
+                            next_frontier.add(other_id)
+            frontier = next_frontier
+
+        return SubgraphResponse(
+            nodes=list(nodes.values()),
+            relations=list(relations.values()),
+            depth=depth,
+        )
+
+    async def overview(self) -> GraphOverview:
+        return GraphOverview.model_validate(await self.repository.overview(self.user.id))
+
+    async def pending(self) -> GovernancePending:
+        nodes = await self.repository.list_pending_nodes(self.user.id)
+        relations = await self.repository.list_pending_relations(self.user.id)
+        return GovernancePending(
+            nodes=[NodeResponse.model_validate(row) for row in nodes],
+            relations=[RelationResponse.model_validate(row) for row in relations],
+        )
+
+    async def decide_node(
+        self,
+        node_id: str,
+        *,
+        decision: str,
+        expected_version: int,
+        reason: str | None,
+    ) -> NodeResponse:
+        current = await self.get_node(node_id)
+        target = self._decision_status(decision)
+        return await self._transition_node(
+            current,
+            NodeStatus(target),
+            reason or f"治理决策：{decision}",
+            f"governance.node.{decision}",
+            expected_version,
+        )
+
+    async def decide_relation(
+        self,
+        relation_id: str,
+        *,
+        decision: str,
+        expected_version: int,
+        reason: str | None,
+    ) -> RelationResponse:
+        current = await self.get_relation(relation_id)
+        target = RelationStatus(self._decision_status(decision))
+        return await self._transition_relation(
+            current,
+            target,
+            reason or f"治理决策：{decision}",
+            f"governance.relation.{decision}",
+            expected_version,
+        )
+
+    async def merge_nodes(self, payload: MergeNodesRequest) -> NodeResponse:
+        primary = await self.get_node(payload.primary_node_id)
+        duplicates = [await self.get_node(node_id) for node_id in payload.duplicate_node_ids]
+        if any(node.node_id == primary.node_id for node in duplicates):
+            raise AppError(400, "invalid_merge", "主节点不能同时作为重复节点")
+        tags = list(
+            dict.fromkeys([*primary.entity_tags, *[t for n in duplicates for t in n.entity_tags]])
+        )
+        sources = list(
+            dict.fromkeys([*primary.source_ids, *[s for n in duplicates for s in n.source_ids]])
+        )
+        merged_content = payload.content or "\n\n".join(
+            dict.fromkeys([primary.content, *[node.content for node in duplicates]])
+        )
+        updated = await self.update_node(
+            primary.node_id,
+            NodeUpdate(
+                title=payload.title,
+                content=merged_content,
+                entity_tags=tags,
+                expected_version=primary.version,
+                change_reason=payload.reason,
+            ),
+            action="node.merged",
+        )
+        # source_ids is intentionally not part of normal patch semantics; preserve provenance.
+        data = updated.model_dump(mode="json")
+        data["source_ids"] = sources
+        data["updated_at"] = datetime.now(UTC)
+        data["version"] = updated.version + 1
+        stored = await self.repository.update_node(
+            primary.node_id,
+            self.user.id,
+            {
+                "source_ids": sources,
+                "updated_at": data["updated_at"],
+                "version": data["version"],
+            },
+        )
+        updated = NodeResponse.model_validate(stored)
+        await self._record_node_version(updated, payload.reason)
+        for duplicate in duplicates:
+            await self._transition_node(
+                duplicate,
+                NodeStatus.ARCHIVED,
+                f"合并到 {primary.node_id}",
+                "node.merged_source",
+                duplicate.version,
+            )
+            relation = await self.create_relation(
+                RelationCreate(
+                    source_node_id=updated.node_id,
+                    target_node_id=duplicate.node_id,
+                    relation_type="derived_from",
+                    reason=payload.reason,
+                    status=RelationStatus.QUARANTINED,
+                )
+            )
+            await self._transition_relation(
+                relation,
+                RelationStatus.PROMOTED,
+                "节点合并派生关系",
+                "relation.promoted",
+                relation.version,
+            )
+        await self.db.commit()
+        return updated
+
+    async def split_node(self, node_id: str, payload: SplitNodeRequest) -> list[NodeResponse]:
+        original = await self.get_node(node_id)
+        created = []
+        for part in payload.parts:
+            node = await self.create_node(
+                NodeCreate(
+                    **part.model_dump(mode="json"),
+                    status=NodeStatus.PROMOTED,
+                    source_ids=original.source_ids,
+                    layout_x=original.layout_x,
+                    layout_y=original.layout_y,
+                )
+            )
+            created.append(node)
+            relation = await self.create_relation(
+                RelationCreate(
+                    source_node_id=node.node_id,
+                    target_node_id=original.node_id,
+                    relation_type="derived_from",
+                    reason=payload.reason,
+                    status=RelationStatus.QUARANTINED,
+                )
+            )
+            await self._transition_relation(
+                relation,
+                RelationStatus.PROMOTED,
+                "节点拆分派生关系",
+                "relation.promoted",
+                relation.version,
+            )
+        await self._transition_node(
+            original,
+            NodeStatus.ARCHIVED,
+            payload.reason,
+            "node.split_source",
+            original.version,
+        )
+        return created
+
+    async def _transition_node(
+        self,
+        current: NodeResponse,
+        target: NodeStatus,
+        reason: str,
+        action: str,
+        expected_version: int | None = None,
+    ) -> NodeResponse:
+        version = expected_version or current.version
+        if current.version != version:
+            raise AppError(
+                409,
+                "version_conflict",
+                "节点已被其他操作修改，请刷新后重试",
+                {"current_version": current.version},
+            )
+        validate_node_transition(NodeStatus(current.status), target)
+        updated = await self.repository.update_node(
+            current.node_id,
+            self.user.id,
+            {
+                "status": target.value,
+                "updated_at": datetime.now(UTC),
+                "version": current.version + 1,
+            },
+        )
+        result = NodeResponse.model_validate(updated)
+        await self._record_node_version(result, reason)
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action=action,
+            entity_type="node",
+            entity_id=current.node_id,
+            before_ref=_snapshot(current),
+            after_ref=_snapshot(result),
+            request_id=self.request_id,
+        )
+        await self.db.commit()
+        return result
+
+    async def _transition_relation(
+        self,
+        current: RelationResponse,
+        target: RelationStatus,
+        reason: str,
+        action: str,
+        expected_version: int,
+    ) -> RelationResponse:
+        if current.version != expected_version:
+            raise AppError(
+                409,
+                "version_conflict",
+                "关系已被其他操作修改，请刷新后重试",
+                {"current_version": current.version},
+            )
+        validate_relation_transition(RelationStatus(current.status), target)
+        updated = await self.repository.update_relation(
+            current.relation_id,
+            self.user.id,
+            {
+                "status": target.value,
+                "updated_at": datetime.now(UTC),
+                "version": current.version + 1,
+            },
+        )
+        result = RelationResponse.model_validate(updated)
+        await self._record_relation_version(result, reason)
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action=action,
+            entity_type="relation",
+            entity_id=current.relation_id,
+            before_ref=_snapshot(current),
+            after_ref=_snapshot(result),
+            request_id=self.request_id,
+        )
+        await self.db.commit()
+        return result
+
+    async def _record_node_version(self, node: NodeResponse, reason: str) -> None:
+        self.db.add(
+            NodeVersion(
+                node_id=node.node_id,
+                version=node.version,
+                snapshot_json=_snapshot(node),
+                change_reason=reason,
+                created_by=self.user.id,
+            )
+        )
+        await self.db.flush()
+
+    async def _record_relation_version(self, relation: RelationResponse, reason: str) -> None:
+        self.db.add(
+            RelationVersion(
+                relation_id=relation.relation_id,
+                version=relation.version,
+                snapshot_json=_snapshot(relation),
+                change_reason=reason,
+                created_by=self.user.id,
+            )
+        )
+        await self.db.flush()
+
+    @staticmethod
+    def _decision_status(decision: str) -> str:
+        statuses = {"confirm": "promoted", "reject": "rejected"}
+        if decision not in statuses:
+            raise AppError(400, "invalid_decision", "决策必须为 confirm 或 reject")
+        return statuses[decision]

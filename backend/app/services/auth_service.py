@@ -46,9 +46,7 @@ async def authenticate(
     password: str,
     ttl_hours: int,
 ) -> tuple[User, str, datetime]:
-    user = await db.scalar(
-        select(User).where(User.username == normalize_username(username))
-    )
+    user = await db.scalar(select(User).where(User.username == normalize_username(username)))
     if user is None or not verify_password(password, user.password_hash):
         raise AppError(401, "invalid_credentials", "用户名或密码错误")
     if user.status != "active":
@@ -102,4 +100,3 @@ async def revoke_session(db: AsyncSession, token: str) -> None:
         .values(revoked_at=datetime.now(UTC))
     )
     await db.commit()
-

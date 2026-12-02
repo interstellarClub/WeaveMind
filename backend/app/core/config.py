@@ -41,4 +41,3 @@ def ensure_runtime_directories(settings: Settings) -> None:
     settings.ladybug_database_path.parent.mkdir(parents=True, exist_ok=True)
     settings.object_store_path.mkdir(parents=True, exist_ok=True)
     settings.report_store_path.mkdir(parents=True, exist_ok=True)
-

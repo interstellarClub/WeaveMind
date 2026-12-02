@@ -19,4 +19,3 @@ class UserResponse(BaseModel):
 class LoginResponse(BaseModel):
     user: UserResponse
     expires_at: datetime
-

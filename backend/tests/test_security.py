@@ -11,4 +11,3 @@ def test_password_hash_round_trip() -> None:
 
 def test_password_hash_uses_unique_salt() -> None:
     assert hash_password("same password") != hash_password("same password")
-

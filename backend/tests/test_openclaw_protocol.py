@@ -19,4 +19,3 @@ def test_qq_text_event_contract() -> None:
 
     assert event.provider == "qqbot"
     assert event.attachments == []
-

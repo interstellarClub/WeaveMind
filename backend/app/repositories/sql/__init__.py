@@ -1,2 +1,1 @@
 """SQLAlchemy business metadata persistence."""
-

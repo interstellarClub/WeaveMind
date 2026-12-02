@@ -24,4 +24,3 @@ async def health() -> dict[str, str]:
         "service": settings.app_name,
         "version": app.version,
     }
-

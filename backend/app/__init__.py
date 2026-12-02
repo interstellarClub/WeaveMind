@@ -1,2 +1,1 @@
 """WeaveMind backend application."""
-

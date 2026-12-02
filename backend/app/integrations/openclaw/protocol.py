@@ -30,4 +30,3 @@ class ChannelAccepted(BaseModel):
     source_id: str
     task_id: str
     task_url: HttpUrl
-

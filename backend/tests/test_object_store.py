@@ -19,4 +19,3 @@ def test_object_store_rejects_unsafe_digest(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         store.path_for("../../secret")
-

@@ -73,4 +73,3 @@ async def logout(
 @router.get("/me", response_model=UserResponse)
 async def me(user: CurrentUser) -> UserResponse:
     return UserResponse.model_validate(user, from_attributes=True)
-

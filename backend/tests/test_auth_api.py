@@ -72,4 +72,3 @@ async def test_invalid_login_uses_error_contract(api_client: AsyncClient) -> Non
         "details": {},
         "request_id": "req_test",
     }
-

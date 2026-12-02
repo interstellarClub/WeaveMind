@@ -53,9 +53,7 @@ def _run_async_probe(database_path: Path, driver: Any) -> None:
         database = driver.Database(str(database_path))
         connection = driver.AsyncConnection(database)
         try:
-            result = await connection.execute(
-                "MATCH (n:Probe) RETURN n.id AS id, n.value AS value"
-            )
+            result = await connection.execute("MATCH (n:Probe) RETURN n.id AS id, n.value AS value")
             rows = result.get_all()
             result.close()
             if rows != [["probe-1", "persisted"]]:
@@ -154,4 +152,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

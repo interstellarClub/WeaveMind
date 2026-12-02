@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -52,7 +53,7 @@ def register_error_handlers(app: FastAPI) -> None:
                 request,
                 "validation_error",
                 "请求参数不符合接口约定",
-                error.errors(),
+                jsonable_encoder(error.errors()),
             ),
         )
 
@@ -75,4 +76,3 @@ def register_error_handlers(app: FastAPI) -> None:
                 "服务暂时无法处理请求",
             ),
         )
-
