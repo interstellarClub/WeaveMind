@@ -74,9 +74,7 @@ def _tags_from_text(text: str) -> list[str]:
     for token in tokenize(text):
         if len(token) >= 2:
             counts[token] = counts.get(token, 0) + 1
-    ranked = [
-        token for token, _count in sorted(counts.items(), key=lambda item: -item[1])[:8]
-    ]
+    ranked = [token for token, _count in sorted(counts.items(), key=lambda item: -item[1])[:8]]
     return list(dict.fromkeys([*explicit, *ranked]))[:8]
 
 

@@ -30,14 +30,22 @@ async def stream_events(
             for event in await service.list_after(last_sequence):
                 last_sequence = event.sequence
                 yield encode_sse(event)
+            heartbeat_ticks = 0
             while True:
                 try:
                     event = await asyncio.wait_for(
                         queue.get(),
-                        timeout=15,
+                        timeout=1,
                     )
                 except TimeoutError:
-                    yield ": heartbeat\n\n"
+                    persisted = await service.list_after(last_sequence)
+                    for persisted_event in persisted:
+                        last_sequence = persisted_event.sequence
+                        yield encode_sse(persisted_event)
+                    heartbeat_ticks += 1
+                    if heartbeat_ticks >= 15:
+                        heartbeat_ticks = 0
+                        yield ": heartbeat\n\n"
                     continue
                 if event.sequence > last_sequence:
                     last_sequence = event.sequence

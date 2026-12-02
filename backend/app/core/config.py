@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     ai_base_url: str | None = None
     ai_api_key: str | None = None
     ai_model: str | None = None
+    worker_id: str = "worker-local"
+    worker_poll_seconds: float = 1.0
+    worker_api_base_url: str = "http://127.0.0.1:8000"
 
 
 @lru_cache

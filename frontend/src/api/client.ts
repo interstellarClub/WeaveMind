@@ -8,8 +8,11 @@ import type {
   PendingGovernance,
   RelationCreatePayload,
   RelationRecord,
-  Subgraph,
   SourceRecord,
+  Subgraph,
+  TaskDetail,
+  TaskRecord,
+  TaskType,
   User,
 } from "../types";
 
@@ -118,5 +121,20 @@ export const api = {
       body,
     });
   },
+  tasks: () => request<TaskRecord[]>("/tasks"),
+  task: (taskId: string) => request<TaskDetail>(`/tasks/${taskId}`),
+  createTask: (taskType: TaskType, centerNodeId: string, inputText: string) =>
+    request<TaskRecord>("/tasks", {
+      method: "POST",
+      body: JSON.stringify({
+        task_type: taskType,
+        input_text: inputText,
+        context: { center_node_ids: [centerNodeId] },
+      }),
+    }),
+  cancelTask: (taskId: string) =>
+    request<TaskRecord>(`/tasks/${taskId}/cancel`, { method: "POST" }),
+  retryTask: (taskId: string) =>
+    request<TaskRecord>(`/tasks/${taskId}/retry`, { method: "POST" }),
 };
 

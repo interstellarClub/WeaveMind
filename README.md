@@ -16,6 +16,12 @@ uv run uvicorn app.main:app --app-dir backend --reload
 cd frontend && npm install && npm run dev
 ```
 
+另开终端启动持久任务 Worker：
+
+```bash
+PYTHONPATH=backend uv run python -m app.worker.main
+```
+
 健康检查：
 
 ```bash

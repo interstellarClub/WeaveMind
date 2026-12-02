@@ -103,6 +103,7 @@ class Job(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     priority: Mapped[int] = mapped_column(Integer, default=0, index=True)
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    result_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     idempotency_key: Mapped[str | None] = mapped_column(String(255), unique=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
     max_retries: Mapped[int] = mapped_column(Integer, default=3)

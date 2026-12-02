@@ -125,6 +125,41 @@ export interface IngestionAccepted {
   accepted: true;
 }
 
+export type TaskType = "expand" | "deepen" | "critique" | "fusion";
+
+export interface TaskStepRecord {
+  id: string;
+  step_key: string;
+  agent_role: string;
+  status: string;
+  output_ref: Record<string, unknown>;
+  retry_count: number;
+  started_at: string | null;
+  finished_at: string | null;
+  error_summary: string | null;
+}
+
+export interface TaskRecord {
+  id: string;
+  type: string;
+  status: string;
+  priority: number;
+  payload_json: Record<string, unknown>;
+  result_json: Record<string, unknown>;
+  retry_count: number;
+  max_retries: number;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  last_error_code: string | null;
+  last_error_summary: string | null;
+  steps: TaskStepRecord[];
+}
+
+export interface TaskDetail extends TaskRecord {
+  events: EventRecord[];
+}
+
 export interface NodeCreatePayload {
   type: NodeType;
   title: string;

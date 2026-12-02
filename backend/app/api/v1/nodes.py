@@ -9,7 +9,9 @@ from app.schemas.graph import (
     RelationResponse,
     SplitNodeRequest,
 )
+from app.schemas.task import AITaskCreate, NodeActionCreate, TaskResponse
 from app.services.graph_service import GraphService
+from app.services.task_service import TaskService
 
 router = APIRouter(prefix="/nodes", tags=["nodes"])
 
@@ -124,3 +126,26 @@ async def split_node(
     graph_store: GraphStoreDep,
 ) -> list[NodeResponse]:
     return await _service(request, db, user, graph_store).split_node(node_id, payload)
+
+
+@router.post("/{node_id}/actions", response_model=TaskResponse, status_code=202)
+async def node_action(
+    node_id: str,
+    payload: NodeActionCreate,
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> TaskResponse:
+    await _service(request, db, user, graph_store).get_node(node_id)
+    task = await TaskService(db, user, request_id=request.state.request_id).create(
+        AITaskCreate(
+            input_text=payload.input_text,
+            entrypoint="web",
+            task_type=payload.action,
+            context={"center_node_ids": [node_id]},
+            options=payload.options,
+        ),
+        idempotency_key=None,
+    )
+    return task

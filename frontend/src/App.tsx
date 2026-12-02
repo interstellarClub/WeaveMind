@@ -10,6 +10,8 @@ import Governance from "./features/Governance";
 import GraphWorkspace from "./features/GraphWorkspace";
 import Inbox from "./features/Inbox";
 import Placeholder from "./features/Placeholder";
+import Tasks from "./features/Tasks";
+import Workbench from "./features/Workbench";
 import { useEventStream } from "./hooks/useEventStream";
 
 const validViews: View[] = [
@@ -45,6 +47,8 @@ export default function App() {
     void queryClient.invalidateQueries({ queryKey: ["nodes"] });
     void queryClient.invalidateQueries({ queryKey: ["subgraph"] });
     void queryClient.invalidateQueries({ queryKey: ["sources"] });
+    void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    void queryClient.invalidateQueries({ queryKey: ["task"] });
   }, [queryClient]);
   const connected = useEventStream(handleEvent);
 
@@ -111,18 +115,8 @@ export default function App() {
           </div>
         )}
         {view === "inbox" && <Inbox />}
-        {view === "workbench" && (
-          <Placeholder
-            title="AI 工作台"
-            description="发散、融合、深化、批判与深度研究会进入可恢复的 Agent DAG。"
-          />
-        )}
-        {view === "tasks" && (
-          <Placeholder
-            title="任务中心"
-            description="持久任务、阶段事件、重试与取消能力将在后续阶段接入。"
-          />
-        )}
+        {view === "workbench" && <Workbench />}
+        {view === "tasks" && <Tasks />}
         {view === "reports" && (
           <Placeholder
             title="报告中心"
