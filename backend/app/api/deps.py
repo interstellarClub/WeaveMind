@@ -1,0 +1,31 @@
+from typing import Annotated
+
+from fastapi import Cookie, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.repositories.sql.models import User
+from app.repositories.sql.session import get_db
+from app.services.auth_service import resolve_session
+
+DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
+
+
+async def get_current_user(
+    request: Request,
+    db: DatabaseSession,
+    session_token: Annotated[str | None, Cookie(alias="weavemind_session")] = None,
+) -> User:
+    settings = get_settings()
+    token = session_token
+    if not token:
+        token = request.cookies.get(settings.session_cookie_name)
+    if not token:
+        raise AppError(401, "not_authenticated", "请先登录")
+    user, _session = await resolve_session(db, token)
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+

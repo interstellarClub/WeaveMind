@@ -1,7 +1,10 @@
 from fastapi import FastAPI
 
+from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.errors import register_error_handlers
 from app.core.lifespan import lifespan
+from app.core.middleware import RequestContextMiddleware
 
 settings = get_settings()
 app = FastAPI(
@@ -9,9 +12,16 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_middleware(RequestContextMiddleware)
+register_error_handlers(app)
+app.include_router(api_router, prefix=settings.api_prefix)
 
 
 @app.get("/health", tags=["system"])
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": settings.app_name}
+    return {
+        "status": "ok",
+        "service": settings.app_name,
+        "version": app.version,
+    }
 

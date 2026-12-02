@@ -15,6 +15,7 @@ openclaw-bridge/node_modules/
 openclaw-bridge/dist/
 
 data/
+backend/migrations/versions/__pycache__/
 *.db
 *.db-shm
 *.db-wal

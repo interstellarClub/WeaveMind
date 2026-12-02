@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     report_store_path: Path = Path("./data/reports")
     session_secret: str = Field(default="development-only-change-me", min_length=16)
     internal_api_token: str = Field(default="development-internal-token", min_length=16)
+    session_cookie_name: str = "weavemind_session"
+    session_ttl_hours: int = 24 * 7
     ai_provider: str = "disabled"
     ai_base_url: str | None = None
     ai_api_key: str | None = None
@@ -33,4 +35,10 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def ensure_runtime_directories(settings: Settings) -> None:
+    settings.ladybug_database_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.object_store_path.mkdir(parents=True, exist_ok=True)
+    settings.report_store_path.mkdir(parents=True, exist_ok=True)
 

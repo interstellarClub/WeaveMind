@@ -9,6 +9,9 @@ OpenClaw/QQ 为轻量入口的个人灵感图谱与创新生产系统。
 
 ```bash
 uv sync --all-groups
+uv run alembic upgrade head
+PYTHONPATH=backend uv run python scripts/create_user.py \
+  --username owner --password 'replace-with-a-strong-password' --name 'Owner'
 uv run uvicorn app.main:app --app-dir backend --reload
 cd frontend && npm install && npm run dev
 ```
@@ -23,8 +26,12 @@ curl http://127.0.0.1:8000/health
 
 ```bash
 uv run pytest
+uv run ruff check backend scripts
 cd frontend && npm run build
 ```
 
 每个阶段的验收结果记录在 `docs/acceptance/`。
+
+本仓库当前只使用本地 Git，不配置远程仓库。
+
 

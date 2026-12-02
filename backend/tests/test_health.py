@@ -7,5 +7,9 @@ def test_health() -> None:
         response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "WeaveMind"}
+    assert response.json() == {
+        "status": "ok",
+        "service": "WeaveMind",
+        "version": "0.1.0",
+    }
 
