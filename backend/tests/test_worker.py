@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 from app.domain.nodes import NodeStatus, NodeType
 from app.domain.relations import RelationStatus, RelationType
-from app.repositories.sql.models import Base, Job, TaskEvent, TaskStep, User
+from app.repositories.sql.models import Base, Job, Report, TaskEvent, TaskStep, User
 from app.schemas.graph import NodeResponse, RelationResponse, SubgraphResponse
+from app.services.report_service import ReportService
 from app.worker.main import claim_job, recover_expired_jobs
 from app.worker.processor import process_job
 from sqlalchemy import func, select
@@ -149,13 +150,21 @@ async def test_worker_runs_dag_and_creates_candidates(
                 await db.scalars(select(TaskEvent.event_type).where(TaskEvent.task_id == job_id))
             ).all()
         )
+        report = await db.scalar(select(Report).where(Report.task_id == job_id))
     assert job is not None
     assert job.status == "succeeded"
     assert job.result_json["candidate_node_ids"]
+    assert job.result_json["report_id"] == report.id
     assert step_count == 6
     assert {"task.started", "task.step.completed", "task.completed"} <= event_types
     assert client.nodes
     assert client.relations
+    async with factory() as db:
+        user = await db.scalar(select(User).where(User.id == user_id))
+        assert user is not None
+        detail = await ReportService(db, user).get(report.id)
+    assert "# " in detail.content
+    assert "最小可验证下一步" in detail.content
 
 
 async def test_expired_lease_is_recovered_and_reclaimed(

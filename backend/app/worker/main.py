@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_, select
@@ -72,4 +73,5 @@ async def run_worker() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(run_worker())
+    with suppress(KeyboardInterrupt):
+        asyncio.run(run_worker())

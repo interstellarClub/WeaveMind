@@ -2,12 +2,16 @@ import type {
   EventRecord,
   GraphOverview,
   IngestionAccepted,
+  CommitmentRecord,
   NodeCreatePayload,
   NodeRecord,
   NodeUpdatePayload,
   PendingGovernance,
   RelationCreatePayload,
   RelationRecord,
+  ReportDetail,
+  ReportRecord,
+  QQStatus,
   SourceRecord,
   Subgraph,
   TaskDetail,
@@ -136,5 +140,21 @@ export const api = {
     request<TaskRecord>(`/tasks/${taskId}/cancel`, { method: "POST" }),
   retryTask: (taskId: string) =>
     request<TaskRecord>(`/tasks/${taskId}/retry`, { method: "POST" }),
+  reports: () => request<ReportRecord[]>("/reports"),
+  report: (reportId: string) => request<ReportDetail>(`/reports/${reportId}`),
+  commitments: () => request<CommitmentRecord[]>("/commitments"),
+  createCommitment: (description: string) =>
+    request<CommitmentRecord>("/commitments", {
+      method: "POST",
+      body: JSON.stringify({ description }),
+    }),
+  qqStatus: () => request<QQStatus>("/integrations/qq/status"),
+  createPairingCode: () =>
+    request<{ code: string; expires_at: string }>("/integrations/qq/pairing-code", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  revokeQQBinding: (bindingId: string) =>
+    request<void>(`/integrations/qq/${bindingId}`, { method: "DELETE" }),
 };
 

@@ -1,12 +1,13 @@
 import hmac
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.api.deps import DatabaseSession, GraphStoreDep
+from app.api.deps import DatabaseSession, GraphStoreDep, SessionFactoryDep
 from app.core.config import get_settings
+from app.integrations.openclaw.protocol import QQChannelEvent
 from app.repositories.sql.models import Job, User
 from app.schemas.graph import (
     NodeCreate,
@@ -16,6 +17,8 @@ from app.schemas.graph import (
     SubgraphResponse,
 )
 from app.services.graph_service import GraphService
+from app.services.integration_service import IntegrationService
+from app.services.source_service import process_pending_source
 
 router = APIRouter()
 
@@ -36,6 +39,11 @@ class GraphCommandRequest(BaseModel):
 
 class TaskHeartbeatRequest(BaseModel):
     worker_id: str
+
+
+class OutboxAckRequest(BaseModel):
+    success: bool
+    error: str | None = None
 
 
 async def _get_user(db: DatabaseSession, user_id: str) -> User:
@@ -108,4 +116,69 @@ async def task_heartbeat(
     job.heartbeat_at = now
     job.lease_until = now + timedelta(seconds=60)
     await db.commit()
+    return {"ok": True}
+
+
+@router.post(
+    "/channel-events/qq",
+    dependencies=[Depends(require_internal_token)],
+)
+async def qq_channel_event(
+    event: QQChannelEvent,
+    background_tasks: BackgroundTasks,
+    db: DatabaseSession,
+    graph_store: GraphStoreDep,
+    session_factory: SessionFactoryDep,
+) -> dict[str, Any]:
+    result = await IntegrationService(db).handle_qq_event(event)
+    if result.paired:
+        return {"accepted": True, "paired": True, "user_id": result.user.id}
+    if result.source is None or result.run is None:
+        raise HTTPException(status_code=500, detail="QQ 事件未生成来源")
+    background_tasks.add_task(
+        process_pending_source,
+        result.source.id,
+        result.user.id,
+        graph_store,
+        session_factory,
+    )
+    return {
+        "accepted": True,
+        "paired": False,
+        "source_id": result.source.id,
+        "task_id": result.run.id,
+        "task_url": f"http://127.0.0.1:8000/api/v1/tasks/{result.run.id}",
+    }
+
+
+@router.get(
+    "/outbox/claim",
+    dependencies=[Depends(require_internal_token)],
+)
+async def claim_outbox(
+    db: DatabaseSession,
+    worker_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> list[dict[str, Any]]:
+    messages = await IntegrationService(db).claim_outbox(
+        worker_id=worker_id,
+        limit=limit,
+    )
+    return [IntegrationService.outbox_payload(message) for message in messages]
+
+
+@router.post(
+    "/outbox/{message_id}/ack",
+    dependencies=[Depends(require_internal_token)],
+)
+async def acknowledge_outbox(
+    message_id: str,
+    body: OutboxAckRequest,
+    db: DatabaseSession,
+) -> dict[str, bool]:
+    await IntegrationService(db).acknowledge_outbox(
+        message_id,
+        success=body.success,
+        error=body.error,
+    )
     return {"ok": True}

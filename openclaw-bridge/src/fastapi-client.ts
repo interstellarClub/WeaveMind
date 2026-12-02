@@ -1,0 +1,75 @@
+export interface QQEvent {
+  provider: "qqbot";
+  account_id: string;
+  event_id: string;
+  sender_open_id: string;
+  conversation_id: string;
+  conversation_type: "c2c" | "group";
+  message_type: "text" | "mixed";
+  text: string;
+  attachments: Array<{
+    media_id: string;
+    media_type: "image" | "audio" | "video" | "document";
+    filename: string;
+    mime_type: string;
+    temporary_ref: string;
+  }>;
+  received_at: string;
+}
+
+export interface OutboxMessage {
+  id: string;
+  channel: string;
+  recipient: string;
+  payload: Record<string, unknown>;
+  retry_count: number;
+}
+
+export class WeaveMindClient {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly token: string,
+  ) {}
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, "")}${path}`, {
+      ...init,
+      headers: {
+        "X-Internal-Token": this.token,
+        ...(init.body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+        ...init.headers,
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`WeaveMind bridge request failed: ${response.status}`);
+    }
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  }
+
+  sendQQEvent(event: QQEvent) {
+    return this.request<Record<string, unknown>>("/internal/v1/channel-events/qq", {
+      method: "POST",
+      body: JSON.stringify(event),
+    });
+  }
+
+  claimOutbox(workerId: string, limit = 20) {
+    return this.request<OutboxMessage[]>(
+      `/internal/v1/outbox/claim?worker_id=${encodeURIComponent(workerId)}&limit=${limit}`,
+    );
+  }
+
+  acknowledge(messageId: string, success: boolean, error?: string) {
+    return this.request<{ ok: boolean }>(
+      `/internal/v1/outbox/${encodeURIComponent(messageId)}/ack`,
+      {
+        method: "POST",
+        body: JSON.stringify({ success, error }),
+      },
+    );
+  }
+}
+

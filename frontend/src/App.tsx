@@ -10,6 +10,8 @@ import Governance from "./features/Governance";
 import GraphWorkspace from "./features/GraphWorkspace";
 import Inbox from "./features/Inbox";
 import Placeholder from "./features/Placeholder";
+import Reports from "./features/Reports";
+import Settings from "./features/Settings";
 import Tasks from "./features/Tasks";
 import Workbench from "./features/Workbench";
 import { useEventStream } from "./hooks/useEventStream";
@@ -117,18 +119,8 @@ export default function App() {
         {view === "inbox" && <Inbox />}
         {view === "workbench" && <Workbench />}
         {view === "tasks" && <Tasks />}
-        {view === "reports" && (
-          <Placeholder
-            title="报告中心"
-            description="带真实引用和证据快照的研究报告将在这里管理。"
-          />
-        )}
-        {view === "settings" && (
-          <Placeholder
-            title="设置"
-            description="模型 Provider、隐私策略、QQ 绑定与备份将在后续阶段配置。"
-          />
-        )}
+        {view === "reports" && <Reports />}
+        {view === "settings" && <Settings />}
       </main>
     </div>
   );

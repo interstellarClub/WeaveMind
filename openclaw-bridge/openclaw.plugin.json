@@ -1,0 +1,9 @@
+{
+  "id": "weavemind-fastapi-bridge",
+  "name": "WeaveMind FastAPI Bridge",
+  "version": "0.1.0",
+  "kind": "channel-adapter",
+  "permissions": ["channel.receive", "channel.send"],
+  "description": "Forwards QQ events to WeaveMind FastAPI without graph or shell access."
+}
+

@@ -1,0 +1,256 @@
+import hashlib
+import secrets
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.integrations.openclaw.protocol import QQChannelEvent
+from app.repositories.sql.models import (
+    ChannelAccount,
+    IngestionRun,
+    OutboxMessage,
+    PairingCode,
+    SourceRecord,
+    User,
+)
+from app.schemas.integration import PairingCodeResponse, QQStatusResponse
+
+
+def _code_hash(code: str) -> str:
+    return hashlib.sha256(code.strip().upper().encode("utf-8")).hexdigest()
+
+
+@dataclass
+class QQEventResult:
+    source: SourceRecord | None
+    run: IngestionRun | None
+    user: User
+    paired: bool = False
+
+
+class IntegrationService:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def create_pairing_code(self, user: User) -> PairingCodeResponse:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        raw = "".join(secrets.choice(alphabet) for _ in range(8))
+        code = f"{raw[:4]}-{raw[4:]}"
+        expires_at = datetime.now(UTC) + timedelta(minutes=10)
+        self.db.add(
+            PairingCode(
+                user_id=user.id,
+                code_hash=_code_hash(code),
+                expires_at=expires_at,
+            )
+        )
+        await self.db.commit()
+        return PairingCodeResponse(code=code, expires_at=expires_at)
+
+    async def status(self, user: User) -> QQStatusResponse:
+        accounts = (
+            await self.db.scalars(
+                select(ChannelAccount).where(
+                    ChannelAccount.user_id == user.id,
+                    ChannelAccount.channel == "qq",
+                    ChannelAccount.status == "active",
+                )
+            )
+        ).all()
+        return QQStatusResponse(
+            bound=bool(accounts),
+            accounts=[
+                {
+                    "binding_id": account.id,
+                    "external_user_id": account.external_user_id,
+                    "account_id": account.account_id,
+                }
+                for account in accounts
+            ],
+        )
+
+    async def revoke_binding(self, user: User, binding_id: str) -> None:
+        account = await self.db.scalar(
+            select(ChannelAccount).where(
+                ChannelAccount.id == binding_id,
+                ChannelAccount.user_id == user.id,
+                ChannelAccount.channel == "qq",
+            )
+        )
+        if account is None:
+            raise AppError(404, "binding_not_found", "QQ 绑定不存在")
+        account.status = "revoked"
+        await self.db.commit()
+
+    async def handle_qq_event(
+        self,
+        event: QQChannelEvent,
+    ) -> QQEventResult:
+        account = await self.db.scalar(
+            select(ChannelAccount).where(
+                ChannelAccount.channel == "qq",
+                ChannelAccount.account_id == event.account_id,
+                ChannelAccount.external_user_id == event.sender_open_id,
+                ChannelAccount.status == "active",
+            )
+        )
+        if account is None:
+            bound = await self._try_bind(event)
+            if bound is None:
+                raise AppError(
+                    403,
+                    "qq_not_bound",
+                    "该 QQ 用户尚未绑定 WeaveMind",
+                )
+            account = bound
+            user = await self.db.scalar(select(User).where(User.id == account.user_id))
+            if user is None:
+                raise AppError(403, "qq_user_inactive", "绑定的用户当前不可用")
+            return QQEventResult(source=None, run=None, user=user, paired=True)
+
+        user = await self.db.scalar(select(User).where(User.id == account.user_id))
+        if user is None or user.status != "active":
+            raise AppError(403, "qq_user_inactive", "绑定的用户当前不可用")
+        existing = await self.db.scalar(
+            select(SourceRecord).where(
+                SourceRecord.user_id == user.id,
+                SourceRecord.channel == "qq",
+                SourceRecord.event_id == event.event_id,
+            )
+        )
+        if existing is not None:
+            run = await self.db.scalar(
+                select(IngestionRun)
+                .where(IngestionRun.source_id == existing.id)
+                .order_by(IngestionRun.created_at.desc())
+            )
+            return QQEventResult(source=existing, run=run, user=user)
+
+        source = SourceRecord(
+            user_id=user.id,
+            channel="qq",
+            event_id=event.event_id,
+            payload_hash=hashlib.sha256(
+                f"{event.account_id}:{event.event_id}".encode()
+            ).hexdigest(),
+            media_refs=[attachment.model_dump(mode="json") for attachment in event.attachments],
+            raw_text=event.text.strip(),
+            channel_metadata={
+                "privacy_level": "L1",
+                "sender_open_id": event.sender_open_id,
+                "conversation_id": event.conversation_id,
+                "conversation_type": event.conversation_type,
+            },
+            received_at=event.received_at,
+        )
+        self.db.add(source)
+        await self.db.flush()
+        run = IngestionRun(source_id=source.id, status="queued")
+        self.db.add(run)
+        self.db.add(
+            OutboxMessage(
+                channel="qq",
+                recipient=event.sender_open_id,
+                payload_json={
+                    "type": "accepted",
+                    "text": "已收到，正在整理内容。",
+                    "source_id": source.id,
+                    "task_id": run.id,
+                },
+                idempotency_key=f"qq-accepted-{event.event_id}",
+            )
+        )
+        await self.db.commit()
+        return QQEventResult(source=source, run=run, user=user)
+
+    async def _try_bind(self, event: QQChannelEvent) -> ChannelAccount | None:
+        normalized = event.text.strip().upper()
+        pairing = await self.db.scalar(
+            select(PairingCode).where(PairingCode.code_hash == _code_hash(normalized))
+        )
+        if pairing is None or pairing.used_at is not None:
+            return None
+        expires_at = pairing.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
+            return None
+        pairing.used_at = datetime.now(UTC)
+        account = ChannelAccount(
+            user_id=pairing.user_id,
+            channel="qq",
+            external_user_id=event.sender_open_id,
+            account_id=event.account_id,
+            status="active",
+        )
+        self.db.add(account)
+        self.db.add(
+            OutboxMessage(
+                channel="qq",
+                recipient=event.sender_open_id,
+                payload_json={"type": "paired", "text": "QQ 已成功绑定 WeaveMind。"},
+                idempotency_key=f"qq-paired-{event.event_id}",
+            )
+        )
+        await self.db.commit()
+        return account
+
+    async def claim_outbox(
+        self,
+        *,
+        worker_id: str,
+        limit: int = 20,
+    ) -> list[OutboxMessage]:
+        now = datetime.now(UTC)
+        rows = (
+            await self.db.scalars(
+                select(OutboxMessage)
+                .where(
+                    OutboxMessage.status.in_(["pending", "sending"]),
+                    (OutboxMessage.lease_until.is_(None)) | (OutboxMessage.lease_until < now),
+                )
+                .order_by(OutboxMessage.created_at)
+                .limit(limit)
+            )
+        ).all()
+        for row in rows:
+            row.status = "sending"
+            row.lease_owner = worker_id
+            row.lease_until = now + timedelta(seconds=30)
+        await self.db.commit()
+        return list(rows)
+
+    async def acknowledge_outbox(
+        self,
+        message_id: str,
+        *,
+        success: bool,
+        error: str | None = None,
+    ) -> None:
+        row = await self.db.scalar(select(OutboxMessage).where(OutboxMessage.id == message_id))
+        if row is None:
+            raise AppError(404, "outbox_not_found", "待投递消息不存在")
+        row.lease_owner = None
+        row.lease_until = None
+        if success:
+            row.status = "sent"
+            row.sent_at = datetime.now(UTC)
+        else:
+            row.retry_count += 1
+            row.status = "pending"
+            row.payload_json = {**row.payload_json, "last_error": error}
+        await self.db.commit()
+
+    @staticmethod
+    def outbox_payload(message: OutboxMessage) -> dict[str, Any]:
+        return {
+            "id": message.id,
+            "channel": message.channel,
+            "recipient": message.recipient,
+            "payload": message.payload_json,
+            "retry_count": message.retry_count,
+        }

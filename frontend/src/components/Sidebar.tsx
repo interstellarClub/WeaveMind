@@ -6,6 +6,7 @@ import {
   LogOut,
   Network,
   ShieldCheck,
+  Settings2,
   Sparkles,
   SquareKanban,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const navigation: { id: View; label: string; icon: typeof Network }[] = [
   { id: "governance", label: "知识治理", icon: ShieldCheck },
   { id: "reports", label: "报告中心", icon: Library },
   { id: "timeline", label: "演化时间线", icon: Activity },
+  { id: "settings", label: "设置", icon: Settings2 },
 ];
 
 interface Props {

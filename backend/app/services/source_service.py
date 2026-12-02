@@ -17,6 +17,7 @@ from app.domain.relations import RelationStatus
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import (
     IngestionRun,
+    OutboxMessage,
     SourceRecord,
     User,
 )
@@ -330,6 +331,20 @@ async def process_pending_source(
                 )
             )
             await discover_relations(graph, node)
+            if source.channel == "qq":
+                self_metadata = source.channel_metadata
+                db.add(
+                    OutboxMessage(
+                        channel="qq",
+                        recipient=self_metadata.get("sender_open_id", ""),
+                        payload_json={
+                            "type": "ingestion.completed",
+                            "text": f"已整理为候选节点：{node.title}",
+                            "node_id": node.node_id,
+                        },
+                        idempotency_key=f"qq-ingested-{source.id}",
+                    )
+                )
             run.status = "completed"
             run.node_id = node.node_id
             run.error_code = None

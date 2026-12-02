@@ -11,6 +11,7 @@ from app.domain.relations import RelationType
 from app.repositories.sql.models import Job, TaskStep
 from app.repositories.sql.session import SessionLocal
 from app.services.event_service import EventService
+from app.services.report_service import create_workflow_report
 from app.worker.client import GraphCommandClient
 from app.workflows.dag import DAGExecutor
 from app.workflows.plans import plan_for
@@ -160,6 +161,7 @@ async def process_job(
             synthesis = outputs["synthesizer"]
             candidates = synthesis.get("candidates", [])
             created_ids: list[str] = []
+            created_nodes = []
             for candidate in candidates[:3]:
                 node_payload = {
                     "type": candidate.get("type", "Idea"),
@@ -173,6 +175,7 @@ async def process_job(
                 }
                 created = await client.create_node(job.user_id, node_payload)
                 created_ids.append(created.node_id)
+                created_nodes.append(created)
                 relation_type = candidate.get("relation_type", "complementary")
                 if relation_type not in {item.value for item in RelationType}:
                     relation_type = "complementary"
@@ -189,6 +192,21 @@ async def process_job(
                     },
                 )
 
+            report = await create_workflow_report(
+                session,
+                job=job,
+                center=center,
+                outputs=outputs,
+                candidate_nodes=created_nodes,
+            )
+            await _emit(
+                session,
+                user_id=job.user_id,
+                task_id=job.id,
+                event_type="report.ready",
+                payload={"task_id": job.id, "report_id": report.id},
+            )
+
             job.status = "succeeded"
             job.completed_at = datetime.now(UTC)
             job.result_json = {
@@ -196,6 +214,7 @@ async def process_job(
                 "candidate_node_ids": created_ids,
                 "next_action": synthesis.get("next_action", ""),
                 "model": model.name,
+                "report_id": report.id,
             }
             job.last_error_code = None
             job.last_error_summary = None

@@ -48,6 +48,14 @@ class UserSession(Base):
 
 class ChannelAccount(TimestampMixin, Base):
     __tablename__ = "channel_accounts"
+    __table_args__ = (
+        UniqueConstraint(
+            "channel",
+            "external_user_id",
+            "account_id",
+            name="uq_channel_accounts_external_identity",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("cha"))
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
@@ -239,6 +247,8 @@ class OutboxMessage(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    lease_owner: Mapped[str | None] = mapped_column(String(120))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -252,6 +262,17 @@ class AppSetting(Base):
     )
 
 
+class PairingCode(Base):
+    __tablename__ = "pairing_codes"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("pair"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 __all__ = [
     "AppSetting",
     "AuditLog",
@@ -263,6 +284,7 @@ __all__ = [
     "Job",
     "NodeVersion",
     "OutboxMessage",
+    "PairingCode",
     "RelationVersion",
     "Report",
     "ReportCitation",

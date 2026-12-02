@@ -160,6 +160,47 @@ export interface TaskDetail extends TaskRecord {
   events: EventRecord[];
 }
 
+export interface ReportRecord {
+  id: string;
+  task_id: string;
+  title: string;
+  format: string;
+  status: string;
+  created_at: string;
+}
+
+export interface ReportDetail extends ReportRecord {
+  content: string;
+  citations: Array<{
+    id: string;
+    source_id: string | null;
+    citation_key: string;
+    quote_ref: string | null;
+    locator: string | null;
+    citation_type: string;
+  }>;
+}
+
+export interface CommitmentRecord {
+  id: string;
+  user_id: string;
+  task_id: string | null;
+  description: string;
+  due_at: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QQStatus {
+  bound: boolean;
+  accounts: Array<{
+    binding_id: string;
+    external_user_id: string;
+    account_id: string;
+  }>;
+}
+
 export interface NodeCreatePayload {
   type: NodeType;
   title: string;
