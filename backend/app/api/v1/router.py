@@ -6,6 +6,7 @@ from app.api.v1.governance import router as governance_router
 from app.api.v1.graph import router as graph_router
 from app.api.v1.nodes import router as nodes_router
 from app.api.v1.relations import router as relations_router
+from app.api.v1.sources import router as sources_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -14,3 +15,4 @@ api_router.include_router(graph_router)
 api_router.include_router(nodes_router)
 api_router.include_router(relations_router)
 api_router.include_router(governance_router)
+api_router.include_router(sources_router)

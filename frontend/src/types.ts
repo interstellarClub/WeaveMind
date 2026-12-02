@@ -91,6 +91,40 @@ export interface EventRecord {
   payload: Record<string, unknown>;
 }
 
+export interface IngestionRunRecord {
+  id: string;
+  node_id: string | null;
+  status: string;
+  pipeline_version: string;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SourceRecord {
+  id: string;
+  channel: string;
+  event_id: string | null;
+  payload_hash: string;
+  media_refs: Array<{
+    object_id: string;
+    filename: string;
+    mime_type: string;
+    size: number;
+  }>;
+  raw_text: string;
+  channel_metadata: Record<string, unknown>;
+  received_at: string;
+  created_at: string;
+  latest_run: IngestionRunRecord | null;
+}
+
+export interface IngestionAccepted {
+  source: SourceRecord;
+  accepted: true;
+}
+
 export interface NodeCreatePayload {
   type: NodeType;
   title: string;

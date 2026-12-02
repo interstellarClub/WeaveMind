@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.ids import new_id
@@ -59,11 +59,20 @@ class ChannelAccount(TimestampMixin, Base):
 
 class SourceRecord(TimestampMixin, Base):
     __tablename__ = "source_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "channel",
+            "idempotency_key",
+            name="uq_source_records_user_channel_idempotency",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("src"))
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     channel: Mapped[str] = mapped_column(String(32), index=True)
     event_id: Mapped[str | None] = mapped_column(String(255), index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(255))
     payload_hash: Mapped[str] = mapped_column(String(64), index=True)
     media_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     raw_text: Mapped[str] = mapped_column(Text, default="")
@@ -78,6 +87,7 @@ class IngestionRun(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("ing"))
     source_id: Mapped[str] = mapped_column(ForeignKey("source_records.id"), index=True)
+    node_id: Mapped[str | None] = mapped_column(String(40), index=True)
     status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     pipeline_version: Mapped[str] = mapped_column(String(40), default="1.0")
     error_code: Mapped[str | None] = mapped_column(String(80))

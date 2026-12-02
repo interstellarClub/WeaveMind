@@ -1,6 +1,7 @@
 import type {
   EventRecord,
   GraphOverview,
+  IngestionAccepted,
   NodeCreatePayload,
   NodeRecord,
   NodeUpdatePayload,
@@ -8,6 +9,7 @@ import type {
   RelationCreatePayload,
   RelationRecord,
   Subgraph,
+  SourceRecord,
   User,
 } from "../types";
 
@@ -100,5 +102,21 @@ export const api = {
       body: JSON.stringify({ decision, expected_version: version }),
     }),
   events: (after = 0) => request<EventRecord[]>(`/events?after=${after}&limit=100`),
+  sources: () => request<SourceRecord[]>("/sources"),
+  createSource: (text: string, privacyLevel: string) =>
+    request<IngestionAccepted>("/sources", {
+      method: "POST",
+      body: JSON.stringify({ text, privacy_level: privacyLevel }),
+    }),
+  uploadSource: (file: File, note: string, privacyLevel: string) => {
+    const body = new FormData();
+    body.set("file", file);
+    body.set("note", note);
+    body.set("privacy_level", privacyLevel);
+    return request<IngestionAccepted>("/sources/upload", {
+      method: "POST",
+      body,
+    });
+  },
 };
 

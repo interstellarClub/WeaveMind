@@ -36,4 +36,3 @@ def test_sse_encoding_contains_cursor_and_json_payload() -> None:
     assert encoded.startswith("id: 4\ndata: ")
     assert '"relation_id": "rel_1"' in encoded
     assert encoded.endswith("\n\n")
-

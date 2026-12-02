@@ -8,6 +8,7 @@ import Dashboard from "./features/Dashboard";
 import EventTimeline from "./features/EventTimeline";
 import Governance from "./features/Governance";
 import GraphWorkspace from "./features/GraphWorkspace";
+import Inbox from "./features/Inbox";
 import Placeholder from "./features/Placeholder";
 import { useEventStream } from "./hooks/useEventStream";
 
@@ -43,6 +44,7 @@ export default function App() {
     void queryClient.invalidateQueries({ queryKey: ["pending"] });
     void queryClient.invalidateQueries({ queryKey: ["nodes"] });
     void queryClient.invalidateQueries({ queryKey: ["subgraph"] });
+    void queryClient.invalidateQueries({ queryKey: ["sources"] });
   }, [queryClient]);
   const connected = useEventStream(handleEvent);
 
@@ -108,12 +110,7 @@ export default function App() {
             <EventTimeline />
           </div>
         )}
-        {view === "inbox" && (
-          <Placeholder
-            title="灵感收件箱"
-            description="文字、语音、图片和文档的统一摄入入口将在下一阶段接入。"
-          />
-        )}
+        {view === "inbox" && <Inbox />}
         {view === "workbench" && (
           <Placeholder
             title="AI 工作台"
