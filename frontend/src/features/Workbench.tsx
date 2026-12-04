@@ -23,6 +23,7 @@ const actions: {
   { type: "deepen", label: "深化", detail: "拆解机制与条件", icon: BrainCircuit },
   { type: "critique", label: "批判", detail: "寻找漏洞与反例", icon: Search },
   { type: "fusion", label: "融合", detail: "组合多个观点", icon: GitMerge },
+  { type: "research", label: "研究", detail: "生成结构化研究报告", icon: Search },
 ];
 
 export default function Workbench() {

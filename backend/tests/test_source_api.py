@@ -1,3 +1,5 @@
+import io
+import zipfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -8,6 +10,7 @@ from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import Base
 from app.repositories.sql.session import get_db
 from app.services.auth_service import create_user
+from app.services.source_service import _materialize_media_refs
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -133,6 +136,16 @@ async def test_document_upload_is_hashed_and_ingested(
     stored = await client.get(f"/api/v1/sources/{source['id']}")
     assert stored.status_code == 200
     assert stored.json()["latest_run"]["status"] == "completed"
+    nodes = (await client.get("/api/v1/nodes")).json()
+    node = next(
+        item
+        for item in nodes
+        if stored.json()["latest_run"]["node_id"] == item["node_id"]
+    )
+    assert "把碎片知识连接成可追溯的网络" in node["content"]
+    assert "data:image" not in node["content"]
+    assert len(node["material_refs"]) == 1
+    assert node["material_refs"][0]["url"].startswith("/api/v1/materials/")
 
     object_root = Path("data/objects").resolve()
     object_id = source["media_refs"][0]["object_id"]
@@ -152,6 +165,107 @@ async def test_binary_upload_is_preserved_without_fake_understanding(
     source_id = response.json()["source"]["id"]
     stored = await client.get(f"/api/v1/sources/{source_id}")
 
-    assert stored.json()["latest_run"]["status"] == "awaiting_processor"
-    assert stored.json()["latest_run"]["error_code"] == "processor_unavailable"
+    assert stored.json()["latest_run"]["status"] == "material_only"
+    assert stored.json()["latest_run"]["node_id"] is None
     assert stored.json()["media_refs"][0]["mime_type"] == "audio/ogg"
+    assert stored.json()["media_refs"][0]["media_type"] == "audio"
+
+    materials = await client.get("/api/v1/materials")
+    assert materials.status_code == 200
+    asset = next(item for item in materials.json() if item["source_id"] == source_id)
+    assert asset["media_type"] == "audio"
+    downloaded = await client.get(asset["url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"OggS-not-real-audio"
+
+
+async def test_docx_text_ingestion_and_material_reference(
+    source_client: tuple[AsyncClient, Path],
+) -> None:
+    client, _ = source_client
+    document = io.BytesIO()
+    with zipfile.ZipFile(document, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            (
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+                'wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'
+                "文档中的观点应该转成文本节点"
+                "</w:t></w:r></w:p></w:body></w:document>"
+            ),
+        )
+
+    response = await client.post(
+        "/api/v1/sources/upload",
+        files={
+            "file": (
+                "idea.docx",
+                document.getvalue(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+    assert response.status_code == 202, response.text
+    source = response.json()["source"]
+    stored = await client.get(f"/api/v1/sources/{source['id']}")
+    assert stored.json()["latest_run"]["status"] == "completed"
+
+    nodes = (await client.get("/api/v1/nodes")).json()
+    node = next(
+        item
+        for item in nodes
+        if item["node_id"] == stored.json()["latest_run"]["node_id"]
+    )
+    assert node["content"] == "文档中的观点应该转成文本节点"
+    assert len(node["material_refs"]) == 1
+
+
+async def test_image_note_becomes_text_node_with_material_link(
+    source_client: tuple[AsyncClient, Path],
+) -> None:
+    client, _ = source_client
+    response = await client.post(
+        "/api/v1/sources/upload",
+        files={"file": ("poster.png", b"\x89PNG\r\n\x1a\nimage", "image/png")},
+        data={"note": "产品海报概念"},
+    )
+    assert response.status_code == 202, response.text
+    stored = await client.get(f"/api/v1/sources/{response.json()['source']['id']}")
+    assert stored.json()["latest_run"]["status"] == "completed"
+
+    nodes = (await client.get("/api/v1/nodes")).json()
+    node = next(
+        item
+        for item in nodes
+        if item["node_id"] == stored.json()["latest_run"]["node_id"]
+    )
+    assert node["content"] == "产品海报概念"
+    assert "image" not in node["content"]
+    assert node["material_refs"][0]["media_type"] == "image"
+    assert node["material_refs"][0]["filename"] == "poster.png"
+
+
+async def test_qq_local_media_path_is_imported(
+    tmp_path: Path,
+) -> None:
+    media_root = tmp_path / "openclaw-media"
+    media_root.mkdir()
+    video_path = media_root / "demo.mp4"
+    video_path.write_bytes(b"\x00\x00\x00\x18ftypmp42demo-video")
+
+    refs = await _materialize_media_refs(
+        [
+            {
+                "media_id": "video-1",
+                "media_type": "video",
+                "filename": "demo.mp4",
+                "mime_type": "video/mp4",
+                "temporary_ref": str(video_path),
+            }
+        ],
+        allowed_root=media_root,
+    )
+
+    assert len(refs[0]["object_id"]) == 64
+    assert refs[0]["media_type"] == "video"
+    assert refs[0]["mime_type"] == "video/mp4"

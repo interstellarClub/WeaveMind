@@ -1,17 +1,19 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.ids import new_id
-from app.domain.nodes import NodeStatus, validate_node_transition
+from app.domain.nodes import NodeStatus, NodeType, validate_node_transition
 from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationStatus, validate_relation_transition
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.ladybug.graph_repository import GraphRepository
 from app.repositories.sql.models import (
+    NodeMaterial,
     NodeVersion,
     RelationVersion,
     User,
@@ -37,6 +39,8 @@ from app.services.fingerprint_service import (
     FINGERPRINT_VERSION,
     build_node_fingerprint_with_provider,
 )
+from app.services.material_service import MaterialService
+from app.services.object_store import ObjectStore
 
 
 def _snapshot(payload: NodeResponse | RelationResponse) -> dict[str, Any]:
@@ -57,8 +61,14 @@ class GraphService:
         self.user = user
         self.request_id = request_id
         self.settings = get_settings()
+        self.materials = MaterialService(
+            db,
+            user,
+            ObjectStore(self.settings.object_store_path),
+        )
 
     async def create_node(self, payload: NodeCreate) -> NodeResponse:
+        await self.materials.validate_material_ids(payload.material_ids)
         fingerprint = await build_node_fingerprint_with_provider(
             self.settings,
             title=payload.title,
@@ -85,9 +95,14 @@ class GraphService:
                         "updated_at": datetime.now(UTC),
                     },
                 )
+            await self.materials.link_materials_to_node(
+                node_id=existing["node_id"],
+                material_ids=payload.material_ids,
+            )
+            await self.db.commit()
             return await self.get_node(existing["node_id"])
         now = datetime.now(UTC)
-        data = payload.model_dump(mode="json")
+        data = payload.model_dump(mode="json", exclude={"material_ids"})
         node = {
             **data,
             "node_id": new_id("node"),
@@ -117,6 +132,11 @@ class GraphService:
                 "fingerprint_version": FINGERPRINT_VERSION,
             }
         )
+        await self.materials.link_materials_to_node(
+            node_id=result.node_id,
+            material_ids=payload.material_ids,
+        )
+        result = await self._with_material_refs(result)
         await self._record_node_version(result, "创建节点")
         await write_audit(
             self.db,
@@ -143,13 +163,15 @@ class GraphService:
         result = NodeResponse.model_validate(node)
         fingerprint = await self.repository.get_fingerprint(node_id, self.user.id)
         if fingerprint is None:
-            return result
-        return result.model_copy(
-            update={
-                "content_hash": fingerprint["content_hash"],
-                "simhash64": fingerprint["simhash64"],
-                "fingerprint_version": fingerprint["fingerprint_version"],
-            }
+            return await self._with_material_refs(result)
+        return await self._with_material_refs(
+            result.model_copy(
+                update={
+                    "content_hash": fingerprint["content_hash"],
+                    "simhash64": fingerprint["simhash64"],
+                    "fingerprint_version": fingerprint["fingerprint_version"],
+                }
+            )
         )
 
     async def list_nodes(
@@ -196,7 +218,7 @@ class GraphService:
         updated = await self.repository.update_node(node_id, self.user.id, changes)
         if updated is None:
             raise AppError(404, "node_not_found", "节点不存在")
-        result = NodeResponse.model_validate(updated)
+        result = await self._with_material_refs(NodeResponse.model_validate(updated))
         await self._record_node_version(
             result,
             payload.change_reason or "更新节点",
@@ -229,6 +251,43 @@ class GraphService:
             "node.archived",
             expected_version,
         )
+
+    async def delete_node(self, node_id: str, expected_version: int) -> None:
+        current = await self.get_node(node_id)
+        if current.type == NodeType.TOPIC_ROOT:
+            raise AppError(409, "topic_root_protected", "主题根节点不可删除")
+        if current.version != expected_version:
+            raise AppError(
+                409,
+                "version_conflict",
+                "节点已被其他操作修改，请刷新后重试",
+                {"current_version": current.version},
+            )
+        await write_audit(
+            self.db,
+            actor_id=self.user.id,
+            action="node.deleted",
+            entity_type="node",
+            entity_id=node_id,
+            before_ref=_snapshot(current),
+            request_id=self.request_id,
+        )
+        await self.db.execute(
+            delete(NodeMaterial).where(
+                NodeMaterial.user_id == self.user.id,
+                NodeMaterial.node_id == node_id,
+            )
+        )
+        await self.db.commit()
+        if not await self.repository.delete_node(node_id, self.user.id):
+            raise AppError(404, "node_not_found", "节点不存在")
+        event_service = EventService(self.db, user_id=self.user.id)
+        event = await event_service.stage(
+            "node.deleted",
+            {"node_id": node_id},
+        )
+        await self.db.commit()
+        event_service.broadcast(event)
 
     async def create_relation(self, payload: RelationCreate) -> RelationResponse:
         await self.get_node(payload.source_node_id)
@@ -409,6 +468,7 @@ class GraphService:
                         other = await self.repository.get_node(other_id, self.user.id)
                         if other is not None:
                             nodes[other_id] = NodeResponse.model_validate(other)
+                            nodes[other_id] = await self._with_material_refs(nodes[other_id])
                             next_frontier.add(other_id)
             frontier = next_frontier
 
@@ -420,6 +480,36 @@ class GraphService:
 
     async def overview(self) -> GraphOverview:
         return GraphOverview.model_validate(await self.repository.overview(self.user.id))
+
+    async def full_graph(self) -> SubgraphResponse:
+        nodes = await self.list_nodes(limit=300, include_archived=False)
+        relations = []
+        for row in await self.repository.all_relations(self.user.id):
+            relation = RelationResponse.model_validate(row)
+            score = await self.repository.get_relation_score(
+                relation.relation_id, self.user.id
+            )
+            relations.append(relation.model_copy(update=score or {}))
+        for row in await self.repository.all_topic_memberships(self.user.id):
+            relations.append(
+                RelationResponse(
+                    relation_id=row["relation_id"],
+                    source_node_id=row["source_node_id"],
+                    target_node_id=row["target_node_id"],
+                    relation_type="topic_membership",
+                    status=RelationStatus.ACTIVE,
+                    confidence=row["confidence"],
+                    association_score=row["association_score"],
+                    activity_weight=0.0,
+                    evidence_refs=[],
+                    reason=f"主题成员关系：{row['membership_role']}",
+                    created_by=row["assigned_by"],
+                    created_at=row["created_at"],
+                    updated_at=row["updated_at"],
+                    version=1,
+                )
+            )
+        return SubgraphResponse(nodes=nodes, relations=relations, depth=-1)
 
     async def communities(self) -> GraphCommunities:
         nodes = await self.list_nodes(limit=300, include_archived=False)
@@ -479,7 +569,10 @@ class GraphService:
         nodes = await self.repository.list_pending_nodes(self.user.id)
         relations = await self.repository.list_pending_relations(self.user.id)
         return GovernancePending(
-            nodes=[NodeResponse.model_validate(row) for row in nodes],
+            nodes=[
+                await self._with_material_refs(NodeResponse.model_validate(row))
+                for row in nodes
+            ],
             relations=[RelationResponse.model_validate(row) for row in relations],
         )
 
@@ -558,7 +651,22 @@ class GraphService:
                 "version": data["version"],
             },
         )
-        updated = NodeResponse.model_validate(stored)
+        await self.materials.link_materials_to_node(
+            node_id=primary.node_id,
+            material_ids=list(
+                dict.fromkeys(
+                    [
+                        *[material.material_id for material in primary.material_refs],
+                        *[
+                            material.material_id
+                            for node in duplicates
+                            for material in node.material_refs
+                        ],
+                    ]
+                )
+            ),
+        )
+        updated = await self._with_material_refs(NodeResponse.model_validate(stored))
         await self._record_node_version(updated, payload.reason)
         for duplicate in duplicates:
             await self._transition_node(
@@ -589,6 +697,9 @@ class GraphService:
                     **part.model_dump(mode="json"),
                     status=NodeStatus.ACTIVE,
                     source_ids=original.source_ids,
+                    material_ids=[
+                        material.material_id for material in original.material_refs
+                    ],
                     layout_x=original.layout_x,
                     layout_y=original.layout_y,
                 )
@@ -638,7 +749,7 @@ class GraphService:
                 "version": current.version + 1,
             },
         )
-        result = NodeResponse.model_validate(updated)
+        result = await self._with_material_refs(NodeResponse.model_validate(updated))
         await self._record_node_version(result, reason)
         await write_audit(
             self.db,
@@ -658,6 +769,12 @@ class GraphService:
         await self.db.commit()
         event_service.broadcast(event)
         return result
+
+    async def _with_material_refs(self, node: NodeResponse) -> NodeResponse:
+        refs = await self.materials.for_node(node.node_id)
+        if not refs:
+            return node
+        return node.model_copy(update={"material_refs": refs})
 
     async def _transition_relation(
         self,

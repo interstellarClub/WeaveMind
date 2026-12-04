@@ -215,6 +215,124 @@ async def test_graph_persists_after_store_restart(
         reopened.close()
 
 
+async def test_node_creation_auto_links_and_queues_growth(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    first = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Idea",
+                "title": "知识管理自动关联",
+                "content": "知识节点应该自动发现相关观点并建立关系。",
+                "entity_tags": ["知识管理"],
+            },
+        )
+    ).json()
+    second = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Thought",
+                "title": "知识管理关系自动发现",
+                "content": "知识节点之间需要自动发现语义关系。",
+                "entity_tags": ["知识管理"],
+            },
+        )
+    ).json()
+
+    relations = (await client.get(f"/api/v1/nodes/{second['node_id']}/relations")).json()
+    assert any(
+        relation["status"] == "active"
+        and {
+            relation["source_node_id"],
+            relation["target_node_id"],
+        }
+        == {first["node_id"], second["node_id"]}
+        for relation in relations
+    )
+    tasks = (await client.get("/api/v1/tasks")).json()
+    assert any(
+        task["payload_json"].get("options", {}).get("auto_grow") is True
+        for task in tasks
+    )
+
+
+async def test_topic_is_induced_from_full_content_not_first_tag(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    node = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Viewpoint",
+                "title": "知识管理的失效边界",
+                "content": "当组织只追求分类而不追踪证据时，知识管理无法解释观点之间的冲突。",
+                "entity_tags": ["分类", "证据", "知识管理"],
+            },
+        )
+    ).json()
+    topics = (await client.get("/api/v1/topics")).json()
+    assert any(topic["title"] == "知识管理的失效边界" for topic in topics)
+    full = (await client.get("/api/v1/graph/full")).json()
+    assert any(
+        relation["relation_type"] == "topic_membership"
+        and relation["source_node_id"] == node["node_id"]
+        for relation in full["relations"]
+    )
+
+
+async def test_node_change_replaces_inappropriate_topics(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    node = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Idea",
+                "title": "知识管理的失效边界",
+                "content": "分类无法解释知识之间的冲突。",
+                "entity_tags": ["知识管理"],
+            },
+        )
+    ).json()
+    first_topics = (await client.get("/api/v1/topics")).json()
+    old_topic = next(
+        topic for topic in first_topics if topic["title"] == "知识管理的失效边界"
+    )
+
+    updated = await client.patch(
+        f"/api/v1/nodes/{node['node_id']}",
+        json={
+            "title": "员工工作餐体验",
+            "content": "员工希望工作餐增加更多蔬菜和低油选择。",
+            "entity_tags": ["餐饮", "员工体验"],
+            "expected_version": node["version"],
+            "change_reason": "节点内容发生变化",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+
+    full = (await client.get("/api/v1/graph/full")).json()
+    memberships = [
+        relation
+        for relation in full["relations"]
+        if relation["relation_type"] == "topic_membership"
+        and relation["source_node_id"] == node["node_id"]
+    ]
+    topic_titles = {
+        item["title"]
+        for item in full["nodes"]
+        if item["node_id"] in {relation["target_node_id"] for relation in memberships}
+    }
+    assert "员工工作餐体验" in topic_titles
+    assert "知识管理的失效边界" not in topic_titles
+    assert old_topic["node_id"] not in {item["node_id"] for item in full["nodes"]}
+
+
 async def test_topic_resolution_reuses_existing_root(
     graph_client: tuple[AsyncClient, GraphStore, Path, Path],
 ) -> None:
@@ -243,6 +361,12 @@ async def test_topic_resolution_reuses_existing_root(
     assert first.json()["topic"]["type"] == "TopicRoot"
     assert second.json()["reused"] is True
     assert second.json()["topic"]["node_id"] == first.json()["topic"]["node_id"]
+    full = await client.get("/api/v1/graph/full")
+    assert full.status_code == 200
+    assert any(
+        relation["relation_type"] == "topic_membership"
+        for relation in full.json()["relations"]
+    )
 
 
 async def test_growth_and_quality_endpoints(
@@ -263,6 +387,69 @@ async def test_growth_and_quality_endpoints(
     quality = await client.get("/api/v1/quality/summary")
     assert quality.status_code == 200, quality.text
     assert "overview" in quality.json()
+
+
+async def test_permanent_delete_removes_connected_edges(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    first = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Idea",
+                "title": "待删除节点",
+                "content": "删除时应当清理全部连接关系。",
+            },
+        )
+    ).json()
+    second = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Thought",
+                "title": "保留节点",
+                "content": "删除另一个节点后仍应存在。",
+            },
+        )
+    ).json()
+    await client.post(
+        "/api/v1/relations",
+        json={
+            "source_node_id": first["node_id"],
+            "target_node_id": second["node_id"],
+            "relation_type": "similar",
+        },
+    )
+
+    deleted = await client.delete(
+        f"/api/v1/nodes/{first['node_id']}/permanent",
+        params={"expected_version": first["version"]},
+    )
+    assert deleted.status_code == 204
+    assert (await client.get(f"/api/v1/nodes/{first['node_id']}")).status_code == 404
+    remaining_relations = await client.get(
+        f"/api/v1/nodes/{second['node_id']}/relations"
+    )
+    assert remaining_relations.json() == []
+
+
+async def test_topic_root_cannot_be_deleted(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    topic = (
+        await client.post(
+            "/api/v1/topics/resolve",
+            json={"topic": "受保护主题", "link_existing": False},
+        )
+    ).json()["topic"]
+    deleted = await client.delete(
+        f"/api/v1/nodes/{topic['node_id']}/permanent",
+        params={"expected_version": topic["version"]},
+    )
+    assert deleted.status_code == 409
+    assert deleted.json()["error"]["code"] == "topic_root_protected"
 
 
 async def test_merge_and_split_preserve_history(

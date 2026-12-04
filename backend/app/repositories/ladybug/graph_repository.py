@@ -285,6 +285,117 @@ class GraphRepository:
         )
         return [_relation_from_row(row) for row in rows]
 
+    async def all_topic_memberships(self, owner_id: str) -> list[dict[str, Any]]:
+        rows = await self.store.read(
+            """MATCH (n:KnowledgeNode {owner_id: $owner_id})
+                     -[r:TopicMembership]->(t:KnowledgeNode)
+            RETURN r.membership_id, r.membership_role, r.association_score,
+                   r.confidence, r.assigned_by, r.created_at, r.updated_at,
+                   n.node_id, t.node_id""",
+            {"owner_id": owner_id},
+        )
+        result = []
+        for row in rows:
+            created_at = row[5]
+            updated_at = row[6]
+            if isinstance(created_at, datetime) and created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=UTC)
+            if isinstance(updated_at, datetime) and updated_at.tzinfo is None:
+                updated_at = updated_at.replace(tzinfo=UTC)
+            result.append(
+                {
+                    "relation_id": str(row[0]),
+                    "membership_role": str(row[1]),
+                    "association_score": float(row[2]),
+                    "confidence": float(row[3]),
+                    "assigned_by": str(row[4]),
+                    "created_at": created_at,
+                    "updated_at": updated_at,
+                    "source_node_id": str(row[7]),
+                    "target_node_id": str(row[8]),
+                }
+            )
+        return result
+
+    async def delete_topic_memberships_for_node(
+        self,
+        node_id: str,
+        owner_id: str,
+    ) -> None:
+        await self.store.write(
+            [
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    -[r:TopicMembership]->()
+                    DELETE r""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                )
+            ]
+        )
+
+    async def count_topic_memberships_for_node(
+        self,
+        node_id: str,
+        owner_id: str,
+    ) -> int:
+        rows = await self.store.read(
+            """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+            -[r:TopicMembership]->()
+            RETURN count(r)""",
+            {"node_id": node_id, "owner_id": owner_id},
+        )
+        return int(rows[0][0]) if rows else 0
+
+    async def topic_memberships_for_node(
+        self,
+        node_id: str,
+        owner_id: str,
+    ) -> list[dict[str, str]]:
+        rows = await self.store.read(
+            """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+            -[r:TopicMembership]->(t:KnowledgeNode)
+            RETURN r.membership_id, t.node_id""",
+            {"node_id": node_id, "owner_id": owner_id},
+        )
+        return [
+            {
+                "membership_id": str(row[0]),
+                "topic_id": str(row[1]),
+            }
+            for row in rows
+        ]
+
+    async def delete_topic_membership(
+        self,
+        membership_id: str,
+        owner_id: str,
+    ) -> None:
+        await self.store.write(
+            [
+                (
+                    """MATCH (n:KnowledgeNode {owner_id: $owner_id})
+                    -[r:TopicMembership {membership_id: $membership_id}]->()
+                    DELETE r""",
+                    {"membership_id": membership_id, "owner_id": owner_id},
+                )
+            ]
+        )
+
+    async def count_topic_root_members(
+        self,
+        topic_id: str,
+        owner_id: str,
+    ) -> int:
+        rows = await self.store.read(
+            """MATCH ()-[r:TopicMembership]->(t:KnowledgeNode {
+                node_id: $topic_id,
+                owner_id: $owner_id
+            })
+            RETURN count(r)""",
+            {"topic_id": topic_id, "owner_id": owner_id},
+        )
+        return int(rows[0][0]) if rows else 0
+
     async def store_fingerprint(
         self,
         *,
@@ -482,6 +593,64 @@ class GraphRepository:
             {"node_id": node_id, "owner_id": owner_id},
         )
         return [str(row[0]) for row in rows]
+
+    async def delete_node(self, node_id: str, owner_id: str) -> bool:
+        node = await self.get_node(node_id, owner_id)
+        if node is None:
+            return False
+        relation_ids = [
+            row["relation_id"]
+            for row in await self.list_relations_for_node(node_id, owner_id)
+        ]
+        statements: list[tuple[str, dict[str, Any] | None]] = [
+            (
+                """MATCH (s:RelationScore {relation_id: $relation_id, owner_id: $owner_id})
+                DELETE s""",
+                {"relation_id": relation_id, "owner_id": owner_id},
+            )
+            for relation_id in relation_ids
+        ]
+        statements.extend(
+            [
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    -[r:KnowledgeRelation]->()
+                    DELETE r""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    -[r:TopicMembership]->()
+                    DELETE r""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+                (
+                    """MATCH ()-[r:KnowledgeRelation]->
+                    (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    DELETE r""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+                (
+                    """MATCH ()-[r:TopicMembership]->
+                    (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    DELETE r""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    -[r:HasFingerprint]->(f:NodeFingerprint)
+                    DELETE r, f""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    DELETE n""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+            ]
+        )
+        await self.store.write(statements)
+        return True
 
     async def has_topic_membership(
         self,

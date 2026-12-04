@@ -4,6 +4,7 @@ import {
   Clock3,
   FileText,
   Inbox as InboxIcon,
+  Library,
   Paperclip,
   Send,
   TriangleAlert,
@@ -32,6 +33,7 @@ export default function Inbox() {
     void queryClient.invalidateQueries({ queryKey: ["pending"] });
     void queryClient.invalidateQueries({ queryKey: ["overview"] });
     void queryClient.invalidateQueries({ queryKey: ["events"] });
+    void queryClient.invalidateQueries({ queryKey: ["materials"] });
   };
   const textMutation = useMutation({
     mutationFn: () => api.createSource(text, privacy),
@@ -47,7 +49,7 @@ export default function Inbox() {
       setFile(null);
       setNote("");
       if (fileInput.current) fileInput.current.value = "";
-      setMessage(`文件 ${result.source.media_refs[0]?.filename ?? ""} 已安全保存`);
+      setMessage(`文件 ${result.source.media_refs[0]?.filename ?? ""} 已收录到素材库`);
       refresh();
     },
   });
@@ -69,7 +71,7 @@ export default function Inbox() {
           <p className="section-kicker">CAPTURE → NORMALIZE → CONNECT</p>
           <h1>灵感收件箱</h1>
           <p>
-            原始内容先安全保存，再生成候选节点和关系。模型或解析器失败不会丢失来源。
+            输入文字和文件中提取的文字生成知识节点；原始图片、音视频和文档统一收录到素材库。
           </p>
         </div>
         <span className="count-badge">{sources.data?.length ?? 0} 条来源</span>
@@ -180,6 +182,17 @@ export default function Inbox() {
                     {source.channel} ·{" "}
                     {new Date(source.received_at).toLocaleString("zh-CN")}
                   </small>
+                  {source.media_refs.some((ref) => ref.url) && (
+                    <div className="source-media-links">
+                      {source.media_refs.map((ref, index) =>
+                        ref.url ? (
+                          <a href={ref.url} key={ref.material_id ?? index} rel="noreferrer" target="_blank">
+                            {ref.filename}
+                          </a>
+                        ) : null,
+                      )}
+                    </div>
+                  )}
                 </div>
                 <code>{source.id.slice(-8)}</code>
               </article>
@@ -199,6 +212,13 @@ function SourceStatus({ status }: { status?: string }) {
     return (
       <span className="source-status completed">
         <CheckCircle2 size={14} />
+      </span>
+    );
+  }
+  if (status === "material_only") {
+    return (
+      <span className="source-status completed">
+        <Library size={14} />
       </span>
     );
   }

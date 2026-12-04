@@ -10,6 +10,7 @@ from app.schemas.graph import (
     SplitNodeRequest,
 )
 from app.schemas.task import AITaskCreate, NodeActionCreate, TaskResponse
+from app.services.autonomy_service import AutonomyService
 from app.services.graph_service import GraphService
 from app.services.task_service import TaskService
 from app.services.topic_service import TopicService
@@ -41,11 +42,13 @@ async def create_node(
 ) -> NodeResponse:
     graph = _service(request, db, user, graph_store)
     node = await graph.create_node(payload)
-    await TopicService(graph).resolve(
-        topic=node.entity_tags[0] if node.entity_tags else node.title,
-        link_existing=True,
+    await TopicService(graph).induce_for_node(node)
+    await AutonomyService(db, user).activate_node(
+        graph,
+        node,
+        queue_growth=True,
     )
-    return node
+    return await graph.get_node(node.node_id)
 
 
 @router.get("", response_model=list[NodeResponse])
@@ -84,7 +87,19 @@ async def update_node(
     user: CurrentUser,
     graph_store: GraphStoreDep,
 ) -> NodeResponse:
-    return await _service(request, db, user, graph_store).update_node(node_id, payload)
+    graph = _service(request, db, user, graph_store)
+    updated = await graph.update_node(node_id, payload)
+    if any(
+        value is not None
+        for value in (payload.title, payload.content, payload.entity_tags)
+    ):
+        await TopicService(graph).induce_for_node(updated)
+        await AutonomyService(db, user).activate_node(
+            graph,
+            updated,
+            queue_growth=True,
+        )
+    return await graph.get_node(node_id)
 
 
 @router.delete("/{node_id}", response_model=NodeResponse)
@@ -99,6 +114,20 @@ async def archive_node(
 ) -> NodeResponse:
     response.status_code = 200
     return await _service(request, db, user, graph_store).archive_node(node_id, expected_version)
+
+
+@router.delete("/{node_id}/permanent", status_code=204)
+async def delete_node(
+    node_id: str,
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+    expected_version: int,
+) -> None:
+    await _service(request, db, user, graph_store).delete_node(
+        node_id, expected_version
+    )
 
 
 @router.get("/{node_id}/relations", response_model=list[RelationResponse])

@@ -2,6 +2,18 @@ from app.workflows.dag import StepDefinition
 
 
 def plan_for(task_type: str) -> list[StepDefinition]:
+    if task_type == "research":
+        return [
+            StepDefinition("planner", "Planner"),
+            StepDefinition("retriever", "Retriever", ("planner",)),
+            StepDefinition("researcher", "Researcher", ("retriever",)),
+            StepDefinition("critic", "Critic", ("researcher",)),
+            StepDefinition(
+                "synthesizer",
+                "Synthesizer",
+                ("researcher", "critic"),
+            ),
+        ]
     common = [
         StepDefinition("planner", "Planner"),
         StepDefinition("retriever", "Retriever", ("planner",)),

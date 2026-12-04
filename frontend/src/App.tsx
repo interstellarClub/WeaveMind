@@ -3,17 +3,17 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, api } from "./api/client";
 import Login from "./components/Login";
-import Sidebar, { type View } from "./components/Sidebar";
+import PageTopbar from "./components/PageTopbar";
+import type { View } from "./components/Sidebar";
 import Dashboard from "./features/Dashboard";
 import EventTimeline from "./features/EventTimeline";
-import GraphWorkspace from "./features/GraphWorkspace";
-import Growth from "./features/Growth";
 import Inbox from "./features/Inbox";
-import Quality from "./features/Quality";
+import Materials from "./features/Materials";
 import Reports from "./features/Reports";
 import Settings from "./features/Settings";
 import Tasks from "./features/Tasks";
 import Topics from "./features/Topics";
+import UnifiedGraphWorkspace from "./features/UnifiedGraphWorkspace";
 import Workbench from "./features/Workbench";
 import { useEventStream } from "./hooks/useEventStream";
 
@@ -25,6 +25,7 @@ const validViews: View[] = [
   "tasks",
   "quality",
   "topics",
+  "materials",
   "growth",
   "reports",
   "timeline",
@@ -33,7 +34,7 @@ const validViews: View[] = [
 
 function initialView(): View {
   const hash = window.location.hash.replace("#/", "") as View;
-  return validViews.includes(hash) ? hash : "dashboard";
+  return validViews.includes(hash) ? hash : "graph";
 }
 
 export default function App() {
@@ -85,30 +86,35 @@ export default function App() {
   }
   if (!me.data) return null;
 
+  const shellView = view === "quality" || view === "growth" ? "settings" : view;
+
   return (
-    <div className="app-shell">
-      <Sidebar
-        connected={connected}
-        onLogout={async () => {
-          await api.logout();
-          queryClient.clear();
-          void me.refetch();
-        }}
-        onNavigate={navigate}
-        user={me.data}
-        view={view}
-      />
-      <main className="main-content">
+    <div className="app-shell graph-app-shell">
+      <main className={view === "graph" ? "main-content" : "main-content with-page-topbar"}>
+        {view !== "graph" && (
+          <PageTopbar
+            connected={connected}
+            onLogout={async () => {
+              await api.logout();
+              queryClient.clear();
+              void me.refetch();
+            }}
+            onNavigate={navigate}
+            user={me.data}
+            view={shellView}
+          />
+        )}
         {view === "dashboard" && (
           <Dashboard
             onOpenQuality={() => navigate("quality")}
             onOpenGraph={() => navigate("graph")}
           />
         )}
-        {view === "graph" && <GraphWorkspace />}
-        {view === "quality" && <Quality />}
+        {view === "graph" && <UnifiedGraphWorkspace onNavigate={navigate} />}
+        {view === "quality" && <Settings initialSection="quality" />}
         {view === "topics" && <Topics />}
-        {view === "growth" && <Growth />}
+        {view === "materials" && <Materials />}
+        {view === "growth" && <Settings initialSection="growth" />}
         {view === "timeline" && (
           <div className="page">
             <header className="page-header">

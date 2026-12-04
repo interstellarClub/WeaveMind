@@ -25,6 +25,16 @@ export interface OutboxMessage {
   retry_count: number;
 }
 
+export interface QQCommand {
+  event_id: string;
+  account_id: string;
+  sender_open_id: string;
+  conversation_id: string;
+  action: "expand" | "deepen" | "critique" | "fusion" | "research";
+  targets: string[];
+  original_text: string;
+}
+
 export class WeaveMindClient {
   constructor(
     private readonly baseUrl: string,
@@ -53,6 +63,19 @@ export class WeaveMindClient {
     return this.request<Record<string, unknown>>("/internal/v1/channel-events/qq", {
       method: "POST",
       body: JSON.stringify(event),
+    });
+  }
+
+  sendQQCommand(command: QQCommand) {
+    return this.request<{
+      accepted: boolean;
+      reply: string;
+      action?: string;
+      task_id?: string;
+      node_ids?: string[];
+    }>("/internal/v1/commands/qq", {
+      method: "POST",
+      body: JSON.stringify(command),
     });
   }
 

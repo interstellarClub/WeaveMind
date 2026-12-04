@@ -14,9 +14,9 @@ class GrowthPolicy:
     max_relations_per_run: int = 5
     max_autonomous_depth: int = 1
     max_user_depth: int = 2
-    min_association_score: float = 0.72
-    min_value_score: float = 0.55
-    max_redundancy: float = 0.80
+    min_association_score: float = 0.55
+    min_value_score: float = 0.40
+    max_redundancy: float = 0.82
 
     @classmethod
     def from_options(cls, options: dict[str, Any]) -> "GrowthPolicy":

@@ -4,17 +4,17 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
+import httpx
 from fastapi import UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.ai.providers import build_chat_model
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domain.nodes import NodeStatus
 from app.domain.privacy import PrivacyLevel
-from app.domain.relations import RelationStatus, RelationType
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import (
     IngestionRun,
@@ -23,17 +23,18 @@ from app.repositories.sql.models import (
     User,
 )
 from app.repositories.sql.session import SessionLocal
-from app.schemas.graph import NodeCreate, NodeResponse, RelationCreate
+from app.schemas.graph import NodeCreate
 from app.schemas.source import SourceResponse
+from app.services.autonomy_service import AutonomyService
 from app.services.embedding_service import tokenize
 from app.services.graph_service import GraphService
+from app.services.material_service import MaterialService
 from app.services.object_store import ObjectStore
-from app.services.relation_scorer import relation_passes, score_relation
-from app.services.retrieval_service import LocalRetrievalService
+from app.services.text_extraction_service import extract_text
 from app.services.topic_service import TopicService
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-TEXT_MIME_TYPES = {"text/plain", "text/markdown", "application/json"}
+MAX_MEDIA_ASSET_BYTES = 200 * 1024 * 1024
 CONCEPT_TERMS = (
     "知识管理",
     "知识图谱",
@@ -141,9 +142,8 @@ class SourceService:
             "mime_type": mime_type,
             "size": len(content),
         }
-        raw_text = ""
-        if mime_type in TEXT_MIME_TYPES:
-            raw_text = content.decode("utf-8", errors="replace")
+        extraction = extract_text(content, mime_type=mime_type, filename=filename)
+        raw_text = extraction.text
         if note:
             raw_text = f"{note}\n\n{raw_text}".strip()
         source_digest = payload_hash(
@@ -158,11 +158,20 @@ class SourceService:
             channel="web-upload",
             digest=source_digest,
             raw_text=raw_text,
-            metadata={"privacy_level": privacy_level.value},
+            metadata={
+                "privacy_level": privacy_level.value,
+                "text_extraction": extraction.method,
+            },
             media_refs=[media_ref],
             idempotency_key=idempotency_key,
         )
+        source.media_refs = await MaterialService(
+            self.db,
+            self.user,
+            self.objects,
+        ).ensure_source_materials(source, source.media_refs)
         await self.db.commit()
+        await self.db.refresh(source)
         return await self._response(source, include_run=True)
 
     async def get(self, source_id: str) -> SourceResponse:
@@ -289,6 +298,7 @@ async def process_pending_source(
     graph_store: GraphStore,
     session_factory: async_sessionmaker[AsyncSession] = SessionLocal,
 ) -> None:
+    settings = get_settings()
     async with session_factory() as db:
         user = await db.scalar(select(User).where(User.id == user_id))
         source = await db.scalar(
@@ -313,14 +323,33 @@ async def process_pending_source(
         run.status = "running"
         await db.commit()
         try:
+            source.media_refs = await _materialize_media_refs(source.media_refs)
+            material_service = MaterialService(
+                db,
+                user,
+                ObjectStore(settings.object_store_path),
+            )
+            source.media_refs = await material_service.ensure_source_materials(
+                source,
+                source.media_refs,
+            )
             if not source.raw_text.strip():
-                run.status = "awaiting_processor"
-                run.error_code = "processor_unavailable"
-                run.error_message = "媒体已安全保存，当前未配置 ASR/OCR Provider"
-                await db.commit()
-                return
+                extracted = _extract_stored_text(source)
+                if extracted.text:
+                    source.raw_text = extracted.text
+                    source.channel_metadata = {
+                        **source.channel_metadata,
+                        "text_extraction": extracted.method,
+                    }
             graph = GraphService(graph_store, db, user)
             privacy = PrivacyLevel(source.channel_metadata.get("privacy_level", "L1"))
+            if not source.raw_text.strip():
+                run.status = "material_only"
+                run.pipeline_version = "2.0"
+                run.error_code = None
+                run.error_message = None
+                await db.commit()
+                return
             node = await graph.create_node(
                 NodeCreate(
                     type="Inspiration",
@@ -333,13 +362,14 @@ async def process_pending_source(
                     source_ids=[source.id],
                 )
             )
-            await TopicService(graph).resolve(
-                topic=node.entity_tags[0] if node.entity_tags else node.title,
-                description=f"由输入“{node.title}”自动归纳的主题。",
-                link_existing=True,
-                max_links=10,
+            await material_service.link_source_to_node(source.id, node.node_id)
+            node = await graph.get_node(node.node_id)
+            await TopicService(graph).induce_for_node(node)
+            await AutonomyService(db, user).activate_node(
+                graph,
+                node,
+                queue_growth=True,
             )
-            await discover_relations(graph, node)
             if source.channel == "qq":
                 self_metadata = source.channel_metadata
                 db.add(
@@ -355,6 +385,7 @@ async def process_pending_source(
                     )
                 )
             run.status = "completed"
+            run.pipeline_version = "2.0"
             run.node_id = node.node_id
             run.error_code = None
             run.error_message = None
@@ -373,82 +404,86 @@ async def process_pending_source(
                 await db.commit()
 
 
-async def discover_relations(graph: GraphService, new_node: NodeResponse) -> None:
-    existing = await graph.list_nodes(limit=300)
-    retrieval = LocalRetrievalService()
-    scored = retrieval.search(
-        f"{new_node.title}\n{new_node.content}\n{' '.join(new_node.entity_tags)}",
-        [node for node in existing if node.node_id != new_node.node_id],
-        limit=3,
-    )
-    existing_relations = await graph.relations_for_node(new_node.node_id)
-    existing_keys = {
-        (relation.source_node_id, relation.target_node_id, relation.relation_type.value)
-        for relation in existing_relations
-    }
-    for item in scored:
-        relation_type = (
-            "tension"
-            if item.score >= 0.42 and (item.has_conflict_marker or _has_tension(new_node))
-            else "complementary"
-            if item.shared_terms
-            else "similar"
-        )
-        settings = get_settings()
-        model = build_chat_model(settings)
-        validation = await model.generate_json(
-            purpose="RelationJudge",
-            payload={
-                "source": new_node.model_dump(mode="json"),
-                "target": item.node.model_dump(mode="json"),
-                "proposed_relation_type": relation_type,
-            },
-            privacy_level=PrivacyLevel(new_node.privacy_level),
-        )
-        validated_type = str(validation.get("relation_type", relation_type))
-        if validated_type in {value.value for value in RelationType}:
-            relation_type = validated_type
-        model_confidence = float(validation.get("confidence", 0.55))
-        ensemble = validation.get("_ensemble", {})
-        if ensemble.get("cross_validated") and ensemble.get("agreement", 0) < 0.51:
+async def _materialize_media_refs(
+    media_refs: list[dict[str, Any]],
+    *,
+    allowed_root: Path | None = None,
+) -> list[dict[str, Any]]:
+    objects = ObjectStore(get_settings().object_store_path)
+    media_root = (
+        allowed_root or (Path.home() / ".openclaw" / "media")
+    ).resolve()
+    materialized = []
+    for original in media_refs:
+        ref = dict(original)
+        if ref.get("object_id"):
+            materialized.append(ref)
             continue
-        score = score_relation(
-            new_node,
-            item.node,
-            relation_type=relation_type,
-            model_confidence=model_confidence,
-        )
-        if not relation_passes(score, relation_type):
+        temporary_ref = str(ref.get("temporary_ref") or "")
+        if not temporary_ref:
+            materialized.append(ref)
             continue
-        key = (new_node.node_id, item.node.node_id, relation_type)
-        reverse_key = (item.node.node_id, new_node.node_id, relation_type)
-        if key in existing_keys or reverse_key in existing_keys:
-            continue
-        await graph.create_relation(
-            RelationCreate(
-                source_node_id=new_node.node_id,
-                target_node_id=item.node.node_id,
-                relation_type=relation_type,
-                status=RelationStatus.ACTIVE,
-                confidence=score.confidence,
-                association_score=score.association_score,
-                semantic_similarity=score.semantic_similarity,
-                lexical_similarity=score.lexical_similarity,
-                topic_cohesion=score.topic_cohesion,
-                evidence_support=score.evidence_support,
-                graph_support=score.graph_support,
-                model_confidence=score.model_confidence,
-                score_version=score.score_version,
-                reason=(
-                    "本地混合召回发现共享概念：" + "、".join(item.shared_terms[:6])
-                    if item.shared_terms
-                    else "本地语义向量发现潜在关联"
-                ),
-                evidence_refs=new_node.source_ids,
+        if temporary_ref.startswith(("http://", "https://")):
+            try:
+                content = await _download_media_reference(temporary_ref)
+            except (httpx.HTTPError, ValueError):
+                ref["asset_error"] = "remote_download_failed"
+                materialized.append(ref)
+                continue
+            ref["object_id"] = objects.put_bytes(content)
+            ref["filename"] = str(
+                ref.get("filename")
+                or Path(unquote(urlparse(temporary_ref).path)).name
+                or "remote-material"
             )
+            ref["size"] = len(content)
+            materialized.append(ref)
+            continue
+        source_path = Path(temporary_ref).resolve()
+        if not source_path.is_relative_to(media_root) or not source_path.is_file():
+            materialized.append(ref)
+            continue
+        if source_path.stat().st_size > MAX_MEDIA_ASSET_BYTES:
+            ref["asset_error"] = "asset_too_large"
+            materialized.append(ref)
+            continue
+        content = source_path.read_bytes()
+        ref["object_id"] = objects.put_bytes(content)
+        ref["filename"] = str(ref.get("filename") or source_path.name)
+        ref["size"] = len(content)
+        materialized.append(ref)
+    return materialized
+
+
+async def _download_media_reference(url: str) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    async with (
+        httpx.AsyncClient(timeout=60, follow_redirects=True) as client,
+        client.stream("GET", url) as response,
+    ):
+        response.raise_for_status()
+        async for chunk in response.aiter_bytes(64 * 1024):
+            total += len(chunk)
+            if total > MAX_MEDIA_ASSET_BYTES:
+                raise ValueError("remote media exceeds size limit")
+            chunks.append(chunk)
+    if not chunks:
+        raise ValueError("remote media is empty")
+    return b"".join(chunks)
+
+
+def _extract_stored_text(source: SourceRecord):
+    objects = ObjectStore(get_settings().object_store_path)
+    for ref in source.media_refs:
+        object_id = str(ref.get("object_id") or "")
+        if not object_id or not objects.exists(object_id):
+            continue
+        extracted = extract_text(
+            objects.read_bytes(object_id),
+            mime_type=str(ref.get("mime_type") or "application/octet-stream"),
+            filename=str(ref.get("filename") or "material"),
         )
-
-
-def _has_tension(node: NodeResponse) -> bool:
-    text = f"{node.title}{node.content}"
-    return any(marker in text for marker in ("冲突", "矛盾", "风险", "限制", "不能", "不应"))
+        if extracted.text:
+            return extracted
+    return extract_text(b"", mime_type="application/octet-stream", filename="")

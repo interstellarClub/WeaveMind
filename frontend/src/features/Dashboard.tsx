@@ -43,7 +43,7 @@ export default function Dashboard({ onOpenGraph, onOpenQuality }: Props) {
         </article>
         <article className="metric-card">
           <ShieldCheck size={20} />
-          <span>待处理异常</span>
+          <span>自动隔离异常</span>
           <strong>
             {(data?.pending_nodes ?? 0) + (data?.pending_relations ?? 0)}
           </strong>
@@ -77,7 +77,7 @@ export default function Dashboard({ onOpenGraph, onOpenQuality }: Props) {
             </button>
             <button onClick={onOpenQuality} type="button">
               <span>02</span>
-              查看 {pending.data?.relations.length ?? 0} 条待处理关系
+              查看 {pending.data?.relations.length ?? 0} 条隔离关系
             </button>
             <button onClick={onOpenGraph} type="button">
               <span>03</span>

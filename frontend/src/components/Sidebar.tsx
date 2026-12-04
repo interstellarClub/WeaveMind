@@ -1,14 +1,10 @@
 import {
-  Activity,
   FolderTree,
-  Gauge,
-  Inbox,
   LayoutDashboard,
   Library,
   LogOut,
   Network,
   Settings2,
-  Sparkles,
   SquareKanban,
 } from "lucide-react";
 
@@ -22,6 +18,7 @@ export type View =
   | "tasks"
   | "quality"
   | "topics"
+  | "materials"
   | "growth"
   | "reports"
   | "timeline"
@@ -30,15 +27,10 @@ export type View =
 const navigation: { id: View; label: string; icon: typeof Network }[] = [
   { id: "dashboard", label: "总览", icon: LayoutDashboard },
   { id: "graph", label: "灵感图谱", icon: Network },
-  { id: "inbox", label: "灵感收件箱", icon: Inbox },
-  { id: "workbench", label: "AI 工作台", icon: Sparkles },
   { id: "tasks", label: "任务中心", icon: SquareKanban },
-  { id: "quality", label: "质量控制", icon: Activity },
   { id: "topics", label: "主题中心", icon: FolderTree },
-  { id: "growth", label: "自动生长", icon: Gauge },
   { id: "reports", label: "报告中心", icon: Library },
-  { id: "timeline", label: "演化时间线", icon: Activity },
-  { id: "settings", label: "设置", icon: Settings2 },
+  { id: "settings", label: "设置中心", icon: Settings2 },
 ];
 
 interface Props {

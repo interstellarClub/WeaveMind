@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -6,17 +7,110 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai.providers import ChatModel, build_chat_model
 from app.core.config import get_settings
+from app.domain.nodes import NodeType
 from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationType
-from app.repositories.sql.models import EvidenceSnapshot, Job, TaskStep
+from app.repositories.sql.models import EvidenceSnapshot, Job, OutboxMessage, TaskStep
 from app.repositories.sql.session import SessionLocal
 from app.services.event_service import EventService
-from app.services.growth_service import GrowthPolicy
+from app.services.growth_service import GrowthService
 from app.services.relation_scorer import relation_passes, score_relation_text
-from app.services.report_service import create_workflow_report
+from app.services.report_service import create_workflow_report, report_download_token
 from app.worker.client import GraphCommandClient
 from app.workflows.dag import DAGExecutor
 from app.workflows.plans import plan_for
+
+
+def _collect_candidates(outputs: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_candidates: list[Any] = []
+    for source_key in ("synthesizer", "divergent", "fusion"):
+        source = outputs.get(source_key, {})
+        candidates = source.get("candidates", []) if isinstance(source, dict) else []
+        if isinstance(candidates, list):
+            raw_candidates.extend(candidates)
+
+    planner = outputs.get("planner", {})
+    if isinstance(planner, dict) and isinstance(planner.get("direction"), dict):
+        raw_candidates.append(planner["direction"])
+
+    divergent = outputs.get("divergent", {})
+    if isinstance(divergent, dict):
+        confidence = float(divergent.get("confidence", 0.62))
+        if isinstance(divergent.get("new_direction"), dict):
+            raw_candidates.append(divergent["new_direction"])
+        for angle in divergent.get("divergent_angles", []):
+            if isinstance(angle, dict):
+                raw_candidates.append(
+                    {
+                        "title": f"{angle.get('angle', '新方向')}：待验证的新方向",
+                        "content": angle.get("question", ""),
+                        "type": "Thought",
+                        "relation_type": "complementary",
+                        "confidence": confidence,
+                    }
+                )
+            elif isinstance(angle, str) and angle.strip():
+                raw_candidates.append(
+                    {
+                        "title": angle.strip()[:80],
+                        "content": angle.strip(),
+                        "type": "Idea",
+                        "relation_type": "complementary",
+                        "confidence": confidence,
+                    }
+                )
+
+    critic = outputs.get("critic", {})
+    if isinstance(critic, dict):
+        direction = critic.get("suggested_criticizable_direction")
+        if isinstance(direction, dict):
+            raw_candidates.append(direction)
+
+    valid_types = {item.value for item in NodeType}
+    collected: list[dict[str, Any]] = []
+    for item in raw_candidates:
+        if not isinstance(item, dict):
+            continue
+        title = (
+            item.get("title")
+            or item.get("name")
+            or item.get("candidate_id")
+            or ""
+        )
+        content = (
+            item.get("content")
+            or item.get("description")
+            or item.get("one_sentence")
+            or item.get("hypothesis")
+            or ""
+        )
+        if not str(title).strip() or not str(content).strip():
+            continue
+        node_type = str(item.get("type") or "Idea")
+        collected.append(
+            {
+                **item,
+                "title": str(title).strip()[:300],
+                "content": str(content).strip(),
+                "type": node_type if node_type in valid_types else "Idea",
+                "relation_type": str(item.get("relation_type") or "complementary"),
+                "confidence": float(item.get("confidence", 0.62)),
+            }
+        )
+
+    normalized: dict[str, dict[str, Any]] = {}
+    for candidate in collected:
+        title = candidate["title"]
+        content = candidate["content"]
+        normalized.setdefault(
+            title.casefold(),
+            {
+                **candidate,
+                "title": title[:300],
+                "content": content,
+            },
+        )
+    return list(normalized.values())
 
 
 async def _emit(
@@ -171,11 +265,21 @@ async def process_job(
             if job.status == "cancelled":
                 return
             synthesis = outputs["synthesizer"]
-            candidates = synthesis.get("candidates", [])
-            policy = GrowthPolicy.from_options(job.payload_json.get("options", {}))
+            candidates = _collect_candidates(outputs)
+            policy = await GrowthService(session, None).policy()
+            options = job.payload_json.get("options", {})
+            generation_depth = int(options.get("generation_depth", 0))
+            policy.validate_depth(
+                generation_depth,
+                autonomous=bool(options.get("auto_grow")),
+            )
             created_ids: list[str] = []
             created_nodes = []
-            for candidate in candidates[: policy.max_nodes_per_run]:
+            candidate_limit = min(
+                policy.max_nodes_per_run,
+                policy.max_relations_per_run,
+            )
+            for candidate in candidates[:candidate_limit]:
                 relation_type = candidate.get("relation_type", "complementary")
                 if relation_type not in {item.value for item in RelationType}:
                     relation_type = "complementary"
@@ -241,7 +345,6 @@ async def process_job(
                     },
                 )
 
-            generation_depth = int(job.payload_json.get("options", {}).get("generation_depth", 0))
             if generation_depth < policy.max_autonomous_depth:
                 for created in created_nodes:
                     session.add(
@@ -285,6 +388,27 @@ async def process_job(
                 candidate_nodes=created_nodes,
                 evidence_snapshot_id=snapshot.id,
             )
+            expires_at = int(time.time()) + 7 * 24 * 3600
+            download_token = report_download_token(report.id, expires_at)
+            download_url = (
+                f"http://127.0.0.1:8000/api/v1/reports/{report.id}/download-public"
+                f"?expires_at={expires_at}&token={download_token}"
+            )
+            qq_recipient = job.payload_json.get("context", {}).get("qq_recipient")
+            if job.payload_json.get("entrypoint") == "qq" and qq_recipient:
+                session.add(
+                    OutboxMessage(
+                        channel="qq",
+                        recipient=str(qq_recipient),
+                        payload_json={
+                            "type": "report.ready",
+                            "text": f"{report.title} 已生成",
+                            "report_id": report.id,
+                            "download_url": download_url,
+                        },
+                        idempotency_key=f"qq-report-{report.id}",
+                    )
+                )
             await _emit(
                 session,
                 user_id=job.user_id,
@@ -301,6 +425,7 @@ async def process_job(
                 "next_action": synthesis.get("next_action", ""),
                 "model": model.name,
                 "report_id": report.id,
+                "download_url": download_url,
                 "evidence_snapshot_id": snapshot.id,
             }
             job.last_error_code = None

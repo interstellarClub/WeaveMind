@@ -17,7 +17,7 @@ from app.repositories.sql.models import (
 from app.schemas.graph import NodeResponse, RelationResponse, SubgraphResponse
 from app.services.report_service import ReportService
 from app.worker.main import claim_job, recover_expired_jobs
-from app.worker.processor import process_job
+from app.worker.processor import _collect_candidates, process_job
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -43,6 +43,40 @@ def center_node(user_id: str) -> NodeResponse:
         layout_x=None,
         layout_y=None,
     )
+
+
+def test_collect_candidates_normalizes_model_specific_shapes() -> None:
+    candidates = _collect_candidates(
+        {
+            "planner": {
+                "direction": {
+                    "title": "可验证方向",
+                    "one_sentence": "用一个可观测指标验证核心主张。",
+                }
+            },
+            "divergent": {
+                "new_direction": {
+                    "title": "算法分歧",
+                    "description": "补充模型之间的分歧与反例。",
+                }
+            },
+            "synthesizer": {
+                "candidates": [
+                    {
+                        "name": "候选结论",
+                        "description": "形成可追踪的新节点。",
+                        "confidence": 0.74,
+                    }
+                ]
+            },
+        }
+    )
+    assert {candidate["title"] for candidate in candidates} == {
+        "可验证方向",
+        "算法分歧",
+        "候选结论",
+    }
+    assert all(candidate["content"] for candidate in candidates)
 
 
 class FakeGraphClient:

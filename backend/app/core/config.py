@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     worker_id: str = "worker-local"
     worker_poll_seconds: float = 1.0
     worker_api_base_url: str = "http://127.0.0.1:8000"
+    autonomy_enabled: bool = True
 
 
 @lru_cache

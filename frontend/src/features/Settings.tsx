@@ -1,11 +1,53 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Link2, ShieldCheck, Smartphone } from "lucide-react";
-import { useState } from "react";
+import {
+  Gauge,
+  KeyRound,
+  Link2,
+  Settings2,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
+import { GrowthContent } from "./Growth";
+import { QualityContent } from "./Quality";
 
-export default function Settings() {
+export type SettingsSection = "general" | "quality" | "growth";
+
+const settingsSections: Array<{
+  id: SettingsSection;
+  label: string;
+  description: string;
+  icon: typeof Settings2;
+}> = [
+  {
+    id: "general",
+    label: "常规设置",
+    description: "QQ 绑定、数据边界与模型",
+    icon: Settings2,
+  },
+  {
+    id: "quality",
+    label: "质量控制",
+    description: "自动准入与关系评分",
+    icon: ShieldCheck,
+  },
+  {
+    id: "growth",
+    label: "自动生长",
+    description: "深度、数量与扩散边界",
+    icon: Gauge,
+  },
+];
+
+export default function Settings({
+  initialSection = "general",
+}: {
+  initialSection?: SettingsSection;
+}) {
   const queryClient = useQueryClient();
+  const [section, setSection] = useState<SettingsSection>(initialSection);
   const [pairing, setPairing] = useState<{ code: string; expires_at: string } | null>(
     null,
   );
@@ -20,17 +62,40 @@ export default function Settings() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["qq-status"] }),
   });
 
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
+
   return (
     <div className="page settings-page">
       <header className="page-header">
         <div>
           <p className="section-kicker">LOCAL CONTROL PLANE</p>
-          <h1>设置</h1>
-          <p>管理 QQ 身份绑定、本地数据与外部模型隐私边界。</p>
+          <h1>设置中心</h1>
+          <p>统一管理连接、模型、质量门控与自动生长边界。</p>
         </div>
       </header>
 
-      <div className="settings-grid">
+      <nav aria-label="设置分类" className="settings-section-tabs" role="tablist">
+        {settingsSections.map(({ id, label, description, icon: Icon }) => (
+          <button
+            aria-selected={section === id}
+            className={section === id ? "active" : ""}
+            key={id}
+            onClick={() => setSection(id)}
+            role="tab"
+            type="button"
+          >
+            <Icon size={18} />
+            <span>
+              <strong>{label}</strong>
+              <small>{description}</small>
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      {section === "general" && <div className="settings-grid">
         <section className="panel settings-card">
           <div className="panel-heading">
             <div>
@@ -148,6 +213,10 @@ export default function Settings() {
           </div>
         </section>
       </div>
+      }
+
+      {section === "quality" && <QualityContent />}
+      {section === "growth" && <GrowthContent />}
     </div>
   );
 }

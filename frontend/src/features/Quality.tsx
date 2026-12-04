@@ -1,25 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheck, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 import { api } from "../api/client";
 
-export default function Quality() {
+export function QualityContent() {
   const summary = useQuery({ queryKey: ["quality-summary"], queryFn: api.qualitySummary });
+
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <p className="section-kicker">AUTOMATIC ADMISSION</p>
-          <h1>质量控制</h1>
-          <p>检查自动建边、生长抑制、重复和主题归纳的实际结果。</p>
-        </div>
-        <ShieldCheck size={28} />
-      </header>
+    <>
       <div className="stat-grid">
         <div className="panel stat-card"><span>正式节点</span><strong>{summary.data?.overview.node_count ?? "—"}</strong></div>
         <div className="panel stat-card"><span>正式关系</span><strong>{summary.data?.overview.relation_count ?? "—"}</strong></div>
-        <div className="panel stat-card"><span>待处理节点</span><strong>{summary.data?.overview.pending_nodes ?? "—"}</strong></div>
-        <div className="panel stat-card"><span>待处理关系</span><strong>{summary.data?.overview.pending_relations ?? "—"}</strong></div>
+        <div className="panel stat-card"><span>自动隔离节点</span><strong>{summary.data?.overview.pending_nodes ?? "—"}</strong></div>
+        <div className="panel stat-card"><span>自动隔离关系</span><strong>{summary.data?.overview.pending_relations ?? "—"}</strong></div>
       </div>
       <section className="panel settings-card">
         <div className="panel-heading"><div><p className="section-kicker">RECENT RELATIONS</p><h2>自动关系评分</h2></div><Sparkles size={18} /></div>
@@ -53,6 +46,6 @@ export default function Quality() {
           ))}
         </div>
       </section>
-    </div>
+    </>
   );
 }

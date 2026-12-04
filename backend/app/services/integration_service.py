@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -130,6 +130,53 @@ class IntegrationService:
             )
             return QQEventResult(source=existing, run=run, user=user)
 
+        media_refs = [
+            attachment.model_dump(mode="json") for attachment in event.attachments
+        ]
+        pending_sources: list[tuple[SourceRecord, IngestionRun]] = []
+        if not event.attachments and event.text.strip():
+            pending_sources = await self._claim_pending_media(user.id, event)
+            for pending_source, _pending_run in pending_sources:
+                media_refs.extend(pending_source.media_refs)
+
+        if media_refs and not event.text.strip():
+            source = SourceRecord(
+                user_id=user.id,
+                channel="qq",
+                event_id=event.event_id,
+                payload_hash=hashlib.sha256(
+                    f"{event.account_id}:{event.event_id}".encode()
+                ).hexdigest(),
+                media_refs=media_refs,
+                raw_text="",
+                channel_metadata={
+                    "privacy_level": "L1",
+                    "sender_open_id": event.sender_open_id,
+                    "conversation_id": event.conversation_id,
+                    "conversation_type": event.conversation_type,
+                    "asset_state": "awaiting_label",
+                },
+                received_at=event.received_at,
+            )
+            self.db.add(source)
+            await self.db.flush()
+            run = IngestionRun(source_id=source.id, status="awaiting_label")
+            self.db.add(run)
+            self.db.add(
+                OutboxMessage(
+                    channel="qq",
+                    recipient=event.sender_open_id,
+                    payload_json={
+                        "type": "media.awaiting_label",
+                        "text": "媒体已保存。请发送一条文字或语音，作为这批资产的标签。",
+                        "source_id": source.id,
+                    },
+                    idempotency_key=f"qq-media-awaiting-{event.event_id}",
+                )
+            )
+            await self.db.commit()
+            return QQEventResult(source=source, run=run, user=user)
+
         source = SourceRecord(
             user_id=user.id,
             channel="qq",
@@ -137,13 +184,14 @@ class IntegrationService:
             payload_hash=hashlib.sha256(
                 f"{event.account_id}:{event.event_id}".encode()
             ).hexdigest(),
-            media_refs=[attachment.model_dump(mode="json") for attachment in event.attachments],
+            media_refs=media_refs,
             raw_text=event.text.strip(),
             channel_metadata={
                 "privacy_level": "L1",
                 "sender_open_id": event.sender_open_id,
                 "conversation_id": event.conversation_id,
                 "conversation_type": event.conversation_type,
+                "linked_media_source_ids": [item[0].id for item in pending_sources],
             },
             received_at=event.received_at,
         )
@@ -166,6 +214,37 @@ class IntegrationService:
         )
         await self.db.commit()
         return QQEventResult(source=source, run=run, user=user)
+
+    async def _claim_pending_media(
+        self,
+        user_id: str,
+        event: QQChannelEvent,
+    ) -> list[tuple[SourceRecord, IngestionRun]]:
+        rows = (
+            await self.db.execute(
+                select(SourceRecord, IngestionRun)
+                .join(IngestionRun, IngestionRun.source_id == SourceRecord.id)
+                .where(
+                    SourceRecord.user_id == user_id,
+                    SourceRecord.channel == "qq",
+                    IngestionRun.status == "awaiting_label",
+                )
+                .order_by(desc(IngestionRun.created_at))
+                .limit(10)
+            )
+        ).all()
+        claimed: list[tuple[SourceRecord, IngestionRun]] = []
+        for source, run in rows:
+            metadata = source.channel_metadata
+            if (
+                metadata.get("sender_open_id") == event.sender_open_id
+                and metadata.get("conversation_id") == event.conversation_id
+            ):
+                run.status = "labeled"
+                run.error_code = None
+                run.error_message = None
+                claimed.append((source, run))
+        return claimed
 
     async def _try_bind(self, event: QQChannelEvent) -> ChannelAccount | None:
         normalized = event.text.strip().upper()

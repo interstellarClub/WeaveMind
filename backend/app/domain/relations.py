@@ -13,6 +13,7 @@ class RelationType(StrEnum):
     CONTRADICTS = "contradicts"
     DERIVED_FROM = "derived_from"
     SUPERSEDES = "supersedes"
+    TOPIC_MEMBERSHIP = "topic_membership"
 
 
 class RelationStatus(StrEnum):

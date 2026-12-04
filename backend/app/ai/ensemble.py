@@ -145,7 +145,7 @@ def build_chat_models(settings: Settings) -> list[ChatModel]:
         if provider == "local":
             models.append(LocalAnalyticModel())
             continue
-        if provider != "openai_compatible":
+        if provider not in {"openai_compatible", "openai", "deepseek", "minimax"}:
             raise ValueError(f"unsupported model provider: {provider}")
         model_settings = settings.model_copy(
             update={

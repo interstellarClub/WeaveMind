@@ -8,7 +8,6 @@ export default defineConfig({
       output: {
         manualChunks: {
           react: ["react", "react-dom", "@tanstack/react-query", "zustand"],
-          graph: ["cytoscape"],
           icons: ["lucide-react"],
         },
       },

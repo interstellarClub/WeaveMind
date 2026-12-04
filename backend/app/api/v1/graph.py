@@ -30,6 +30,16 @@ async def overview(
     return await service(request, db, user, graph_store).overview()
 
 
+@router.get("/full", response_model=SubgraphResponse)
+async def full_graph(
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> SubgraphResponse:
+    return await service(request, db, user, graph_store).full_graph()
+
+
 @router.get("/subgraph", response_model=SubgraphResponse)
 async def subgraph(
     request: Request,

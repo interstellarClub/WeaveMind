@@ -1,3 +1,6 @@
+import hashlib
+import hmac
+import time
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +13,19 @@ from app.repositories.sql.models import Job, Report, ReportCitation, SourceRecor
 from app.schemas.graph import NodeResponse
 from app.schemas.report import CitationResponse, ReportDetail, ReportResponse
 from app.services.object_store import ObjectStore
+
+
+def report_download_token(report_id: str, expires_at: int) -> str:
+    secret = get_settings().session_secret.encode("utf-8")
+    payload = f"{report_id}:{expires_at}".encode()
+    return hmac.new(secret, payload, hashlib.sha256).hexdigest()
+
+
+def verify_report_download_token(report_id: str, expires_at: int, token: str) -> bool:
+    return expires_at >= int(time.time()) and hmac.compare_digest(
+        report_download_token(report_id, expires_at),
+        token,
+    )
 
 
 def build_markdown_report(
@@ -133,7 +149,7 @@ async def create_workflow_report(
 
 
 class ReportService:
-    def __init__(self, db: AsyncSession, user: User) -> None:
+    def __init__(self, db: AsyncSession, user: User | None) -> None:
         self.db = db
         self.user = user
         self.objects = ObjectStore(get_settings().report_store_path)
@@ -179,7 +195,15 @@ class ReportService:
         report = await self._owned(report_id)
         return self.objects.path_for(report.object_ref)
 
+    async def public_file_path(self, report_id: str) -> Path:
+        report = await self.db.scalar(select(Report).where(Report.id == report_id))
+        if report is None:
+            raise AppError(404, "report_not_found", "报告不存在")
+        return self.objects.path_for(report.object_ref)
+
     async def _owned(self, report_id: str) -> Report:
+        if self.user is None:
+            raise AppError(401, "not_authenticated", "需要登录后访问报告")
         report = await self.db.scalar(
             select(Report)
             .join(Job, Job.id == Report.task_id)

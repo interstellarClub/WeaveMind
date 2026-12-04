@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gauge, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
@@ -15,7 +15,7 @@ const fields: Array<{ key: keyof GrowthPolicy; label: string; step?: string }> =
   { key: "max_redundancy", label: "最大重复度", step: "0.01" },
 ];
 
-export default function Growth() {
+export function GrowthContent() {
   const queryClient = useQueryClient();
   const status = useQuery({ queryKey: ["growth-status"], queryFn: api.growthStatus });
   const [policy, setPolicy] = useState<GrowthPolicy | null>(null);
@@ -28,15 +28,14 @@ export default function Growth() {
   });
 
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <p className="section-kicker">GROWTH CONTROLLER</p>
-          <h1>自动生长中心</h1>
-          <p>限制深度、数量、重复度和主题范围，避免相关性弱的数据持续扩散。</p>
+    <>
+      <section className="panel settings-card">
+        <div className="settings-body">
+          <p className="settings-note">
+            自动模式已开启：AI 会直接建立正式关系，并在设定边界内继续生成和扩展节点，无需逐条人工确认。
+          </p>
         </div>
-        <Gauge size={28} />
-      </header>
+      </section>
       <div className="stat-grid">
         <div className="panel stat-card"><span>节点</span><strong>{status.data?.node_count ?? "—"}</strong></div>
         <div className="panel stat-card"><span>主题</span><strong>{status.data?.topic_count ?? "—"}</strong></div>
@@ -72,6 +71,6 @@ export default function Growth() {
           {update.error && <p className="form-error">{update.error.message}</p>}
         </form>
       </section>
-    </div>
+    </>
   );
 }

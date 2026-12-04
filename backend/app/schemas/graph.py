@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.domain.nodes import NodeStatus, NodeType
 from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationStatus, RelationType
+from app.schemas.material import MaterialReference
 
 
 class NodeCreate(BaseModel):
@@ -16,6 +17,7 @@ class NodeCreate(BaseModel):
     status: NodeStatus = NodeStatus.PROMOTED
     privacy_level: PrivacyLevel = PrivacyLevel.L1
     source_ids: list[str] = Field(default_factory=list)
+    material_ids: list[str] = Field(default_factory=list)
     layout_x: float | None = None
     layout_y: float | None = None
 
@@ -50,6 +52,7 @@ class NodeResponse(BaseModel):
     status: NodeStatus
     privacy_level: PrivacyLevel
     source_ids: list[str]
+    material_refs: list[MaterialReference] = Field(default_factory=list)
     embedding_model: str
     content_hash: str | None = None
     simhash64: int | None = None

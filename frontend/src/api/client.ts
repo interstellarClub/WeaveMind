@@ -4,6 +4,7 @@ import type {
   GrowthStatus,
   ModelStatus,
   IngestionAccepted,
+  MaterialAssetRecord,
   CommitmentRecord,
   NodeCreatePayload,
   NodeRecord,
@@ -87,16 +88,41 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  deleteNode: (nodeId: string, expectedVersion: number) =>
+    request<void>(
+      `/nodes/${nodeId}/permanent?expected_version=${expectedVersion}`,
+      { method: "DELETE" },
+    ),
   subgraph: (centerNodeId: string, depth: number, includeCandidates: boolean) =>
     request<Subgraph>(
       `/graph/subgraph?center_node_id=${encodeURIComponent(centerNodeId)}` +
         `&depth=${depth}&include_candidates=${includeCandidates}`,
     ),
+  fullGraph: () => request<Subgraph>("/graph/full"),
   createRelation: (payload: RelationCreatePayload) =>
     request<RelationRecord>("/relations", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateRelation: (
+    relationId: string,
+    payload: {
+      relation_type?: string;
+      reason?: string;
+      confidence?: number;
+      expected_version: number;
+      change_reason?: string;
+    },
+  ) =>
+    request<RelationRecord>(`/relations/${relationId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  archiveRelation: (relationId: string, expectedVersion: number) =>
+    request<RelationRecord>(
+      `/relations/${relationId}?expected_version=${expectedVersion}`,
+      { method: "DELETE" },
+    ),
   pending: () => request<PendingGovernance>("/governance/pending"),
   decideNode: (nodeId: string, decision: "confirm" | "reject", version: number) =>
     request<NodeRecord>(`/governance/nodes/${nodeId}/decision`, {
@@ -173,6 +199,7 @@ export const api = {
       body: JSON.stringify(policy),
     }),
   qualitySummary: () => request<QualitySummary>("/quality/summary"),
+  materials: () => request<MaterialAssetRecord[]>("/materials"),
   modelStatus: () => request<ModelStatus>("/models/status"),
 };
 

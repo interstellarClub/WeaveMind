@@ -58,6 +58,7 @@ def qq_event(
     *,
     event_id: str,
     text: str,
+    attachments: list[dict] | None = None,
 ) -> dict:
     return {
         "provider": "qqbot",
@@ -66,9 +67,9 @@ def qq_event(
         "sender_open_id": "qq-open-user",
         "conversation_id": "qq-c2c-1",
         "conversation_type": "c2c",
-        "message_type": "text",
+        "message_type": "mixed" if attachments else "text",
         "text": text,
-        "attachments": [],
+        "attachments": attachments or [],
         "received_at": datetime.now(UTC).isoformat(),
     }
 
@@ -146,6 +147,94 @@ async def test_qq_pairing_ingestion_outbox_and_revoke(
     binding_id = status.json()["accounts"][0]["binding_id"]
     revoked = await client.delete(f"/api/v1/integrations/qq/{binding_id}")
     assert revoked.status_code == 204
+
+
+async def test_qq_media_waits_for_next_text_label(
+    integration_client: AsyncClient,
+) -> None:
+    client = integration_client
+    pairing = await client.post("/api/v1/integrations/qq/pairing-code", json={})
+    code = pairing.json()["code"]
+    headers = {"X-Internal-Token": get_settings().internal_api_token}
+    await client.post(
+        "/internal/v1/channel-events/qq",
+        headers=headers,
+        json=qq_event(event_id="qq-pair-media", text=code),
+    )
+    media = await client.post(
+        "/internal/v1/channel-events/qq",
+        headers=headers,
+        json=qq_event(
+            event_id="qq-media-1",
+            text="",
+            attachments=[
+                {
+                    "media_id": "media-1",
+                    "media_type": "image",
+                    "filename": "poster.png",
+                    "mime_type": "image/png",
+                    "temporary_ref": "/private/tmp/nonexistent-poster.png",
+                }
+            ],
+        ),
+    )
+    assert media.status_code == 200
+    assert media.json()["awaiting_label"] is True
+
+    labeled = await client.post(
+        "/internal/v1/channel-events/qq",
+        headers=headers,
+        json=qq_event(event_id="qq-label-1", text="产品海报"),
+    )
+    assert labeled.status_code == 200
+    source_id = labeled.json()["source_id"]
+    source = await client.get(f"/api/v1/sources/{source_id}")
+    assert source.status_code == 200
+    assert source.json()["raw_text"] == "产品海报"
+    assert len(source.json()["media_refs"]) == 1
+
+
+async def test_qq_command_creates_ai_task(
+    integration_client: AsyncClient,
+) -> None:
+    client = integration_client
+    node = (
+        await client.post(
+            "/api/v1/nodes",
+            json={
+                "type": "Inspiration",
+                "title": "关系质量研究",
+                "content": "研究关系评分和证据支持。",
+                "entity_tags": ["关系质量"],
+            },
+        )
+    ).json()
+    pairing = await client.post("/api/v1/integrations/qq/pairing-code", json={})
+    code = pairing.json()["code"]
+    headers = {"X-Internal-Token": get_settings().internal_api_token}
+    await client.post(
+        "/internal/v1/channel-events/qq",
+        headers=headers,
+        json=qq_event(event_id="qq-pair-command", text=code),
+    )
+
+    response = await client.post(
+        "/internal/v1/commands/qq",
+        headers=headers,
+        json={
+            "event_id": "qq-command-1",
+            "account_id": "qq-main",
+            "sender_open_id": "qq-open-user",
+            "conversation_id": "qq-c2c-1",
+            "action": "deepen",
+            "targets": ["关系质量研究"],
+            "original_text": "::深化 关系质量研究",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["accepted"] is True
+    assert response.json()["node_ids"] == [node["node_id"]]
+    assert response.json()["task_id"]
 
 
 async def test_commitments_crud(integration_client: AsyncClient) -> None:

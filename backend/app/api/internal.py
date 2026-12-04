@@ -1,3 +1,4 @@
+import difflib
 import hmac
 from typing import Any, Literal
 
@@ -8,7 +9,8 @@ from sqlalchemy import select
 from app.api.deps import DatabaseSession, GraphStoreDep, SessionFactoryDep
 from app.core.config import get_settings
 from app.integrations.openclaw.protocol import QQChannelEvent
-from app.repositories.sql.models import Job, User
+from app.repositories.sql.models import ChannelAccount, Job, User
+from app.schemas.command import QQCommandRequest, QQCommandResponse
 from app.schemas.graph import (
     NodeCreate,
     NodeResponse,
@@ -16,9 +18,11 @@ from app.schemas.graph import (
     RelationResponse,
     SubgraphResponse,
 )
+from app.schemas.task import AITaskCreate
 from app.services.graph_service import GraphService
 from app.services.integration_service import IntegrationService
 from app.services.source_service import process_pending_source
+from app.services.task_service import TaskService
 from app.services.topic_service import TopicService
 
 router = APIRouter()
@@ -45,6 +49,101 @@ class TaskHeartbeatRequest(BaseModel):
 class OutboxAckRequest(BaseModel):
     success: bool
     error: str | None = None
+
+
+def _resolve_target(target: str, nodes: list[NodeResponse]) -> NodeResponse | None:
+    normalized = target.strip().casefold()
+    if not normalized:
+        return None
+    exact = [node for node in nodes if node.title.casefold() == normalized]
+    if exact:
+        return exact[0]
+    ranked = sorted(
+        nodes,
+        key=lambda node: max(
+            difflib.SequenceMatcher(None, normalized, node.title.casefold()).ratio(),
+            1.0 if normalized in node.title.casefold() else 0.0,
+        ),
+        reverse=True,
+    )
+    if not ranked:
+        return None
+    score = max(
+        difflib.SequenceMatcher(None, normalized, ranked[0].title.casefold()).ratio(),
+        1.0 if normalized in ranked[0].title.casefold() else 0.0,
+    )
+    return ranked[0] if score >= 0.45 else None
+
+
+@router.post("/commands/qq", response_model=QQCommandResponse)
+async def qq_command(
+    body: QQCommandRequest,
+    request: Request,
+    db: DatabaseSession,
+    graph_store: GraphStoreDep,
+) -> QQCommandResponse:
+    account = await db.scalar(
+        select(ChannelAccount).where(
+            ChannelAccount.channel == "qq",
+            ChannelAccount.account_id == body.account_id,
+            ChannelAccount.external_user_id == body.sender_open_id,
+            ChannelAccount.status == "active",
+        )
+    )
+    if account is None:
+        return QQCommandResponse(
+            accepted=False,
+            reply="当前 QQ 尚未绑定 WeaveMind，请先在 Web 设置中生成绑定码。",
+        )
+    user = await db.scalar(select(User).where(User.id == account.user_id))
+    if user is None or user.status != "active":
+        return QQCommandResponse(accepted=False, reply="绑定的 WeaveMind 用户当前不可用。")
+    graph = GraphService(
+        graph_store,
+        db,
+        user,
+        request_id=request.state.request_id,
+    )
+    nodes = [node for node in await graph.list_nodes(limit=300) if node.type.value != "TopicRoot"]
+    resolved = []
+    for target in body.targets:
+        node = _resolve_target(target, nodes)
+        if node is not None and all(item.node_id != node.node_id for item in resolved):
+            resolved.append(node)
+    minimum = 2 if body.action == "fusion" else 1
+    if len(resolved) < minimum:
+        return QQCommandResponse(
+            accepted=False,
+            reply="没有找到匹配的节点，请使用更完整的节点标题。",
+        )
+    task = await TaskService(db, user, request_id=request.state.request_id).create(
+        AITaskCreate(
+            input_text=body.original_text,
+            entrypoint="qq",
+            task_type=body.action,
+            context={
+                "center_node_ids": [node.node_id for node in resolved],
+                "qq_recipient": body.sender_open_id,
+                "qq_conversation_id": body.conversation_id,
+            },
+            options={"auto_grow": True, "generation_depth": 0, "max_depth": 1},
+        ),
+        idempotency_key=f"qq-command-{body.event_id}",
+    )
+    labels = {
+        "expand": "发散",
+        "deepen": "深化",
+        "critique": "批判",
+        "fusion": "融合",
+        "research": "研究",
+    }
+    return QQCommandResponse(
+        accepted=True,
+        reply=f"已启动{labels[body.action]}任务：{'、'.join(node.title for node in resolved)}",
+        action=body.action,
+        task_id=task.id,
+        node_ids=[node.node_id for node in resolved],
+    )
 
 
 async def _get_user(db: DatabaseSession, user_id: str) -> User:
@@ -74,10 +173,7 @@ async def graph_command(
     )
     if body.command == "create_node":
         node = await service.create_node(NodeCreate.model_validate(body.payload))
-        await TopicService(service).resolve(
-            topic=node.entity_tags[0] if node.entity_tags else node.title,
-            link_existing=True,
-        )
+        await TopicService(service).induce_for_node(node)
         return node
     return await service.create_relation(RelationCreate.model_validate(body.payload))
 
@@ -141,6 +237,12 @@ async def qq_channel_event(
         return {"accepted": True, "paired": True, "user_id": result.user.id}
     if result.source is None or result.run is None:
         raise HTTPException(status_code=500, detail="QQ 事件未生成来源")
+    if result.run.status == "awaiting_label":
+        return {
+            "accepted": True,
+            "awaiting_label": True,
+            "source_id": result.source.id,
+        }
     background_tasks.add_task(
         process_pending_source,
         result.source.id,

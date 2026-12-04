@@ -7,6 +7,20 @@ export type NodeStatus =
   | "superseded"
   | "archived";
 
+export type RelationType =
+  | "similar"
+  | "complementary"
+  | "tension"
+  | "causal"
+  | "fusible"
+  | "hypernym"
+  | "evolves_to"
+  | "supports"
+  | "contradicts"
+  | "derived_from"
+  | "supersedes"
+  | "topic_membership";
+
 export type NodeType =
   | "Inspiration"
   | "Idea"
@@ -32,6 +46,22 @@ export interface User {
   created_at: string;
 }
 
+export interface MaterialReference {
+  material_id: string;
+  object_id: string;
+  url: string;
+  filename: string;
+  mime_type: string;
+  media_type: string;
+  size: number;
+}
+
+export interface MaterialAssetRecord extends MaterialReference {
+  source_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface NodeRecord {
   node_id: string;
   owner_id: string;
@@ -43,7 +73,11 @@ export interface NodeRecord {
   status: NodeStatus;
   privacy_level: string;
   source_ids: string[];
+  material_refs: MaterialReference[];
   embedding_model: string;
+  content_hash?: string | null;
+  simhash64?: number | null;
+  fingerprint_version?: string | null;
   created_at: string;
   updated_at: string;
   version: number;
@@ -56,7 +90,7 @@ export interface RelationRecord {
   relation_id: string;
   source_node_id: string;
   target_node_id: string;
-  relation_type: string;
+  relation_type: RelationType;
   status: RelationStatus;
   confidence: number;
   association_score?: number;
@@ -124,6 +158,9 @@ export interface SourceRecord {
     filename: string;
     mime_type: string;
     size: number;
+    material_id?: string;
+    url?: string;
+    media_type?: string;
   }>;
   raw_text: string;
   channel_metadata: Record<string, unknown>;
@@ -137,7 +174,7 @@ export interface IngestionAccepted {
   accepted: true;
 }
 
-export type TaskType = "expand" | "deepen" | "critique" | "fusion";
+export type TaskType = "expand" | "deepen" | "critique" | "fusion" | "research";
 
 export interface TaskStepRecord {
   id: string;
@@ -285,6 +322,8 @@ export interface NodeUpdatePayload {
   type?: NodeType;
   entity_tags?: string[];
   privacy_level?: string;
+  layout_x?: number;
+  layout_y?: number;
   expected_version: number;
   change_reason?: string;
 }

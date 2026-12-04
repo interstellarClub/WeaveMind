@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.events import EventResponse
 
-TaskType = Literal["expand", "deepen", "critique", "fusion"]
+TaskType = Literal["expand", "deepen", "critique", "fusion", "research"]
 
 
 class AITaskCreate(BaseModel):

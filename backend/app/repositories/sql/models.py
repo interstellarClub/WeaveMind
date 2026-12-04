@@ -90,6 +90,50 @@ class SourceRecord(TimestampMixin, Base):
     )
 
 
+class MaterialAsset(TimestampMixin, Base):
+    __tablename__ = "material_assets"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_id",
+            "object_id",
+            name="uq_material_assets_source_object",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("mat"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("source_records.id", ondelete="CASCADE"),
+        index=True,
+    )
+    object_id: Mapped[str] = mapped_column(String(64), index=True)
+    filename: Mapped[str] = mapped_column(String(500))
+    mime_type: Mapped[str] = mapped_column(String(160))
+    media_type: Mapped[str] = mapped_column(String(32), index=True)
+    size: Mapped[int] = mapped_column(Integer)
+    url: Mapped[str] = mapped_column(String(500))
+
+
+class NodeMaterial(Base):
+    __tablename__ = "node_materials"
+    __table_args__ = (
+        UniqueConstraint(
+            "node_id",
+            "material_id",
+            name="uq_node_materials_node_material",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("nmat"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    node_id: Mapped[str] = mapped_column(String(40), index=True)
+    material_id: Mapped[str] = mapped_column(
+        ForeignKey("material_assets.id", ondelete="CASCADE"),
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class IngestionRun(TimestampMixin, Base):
     __tablename__ = "ingestion_runs"
 

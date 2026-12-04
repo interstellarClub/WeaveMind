@@ -7,6 +7,7 @@ from app.api.v1.governance import router as governance_router
 from app.api.v1.graph import router as graph_router
 from app.api.v1.growth import router as growth_router
 from app.api.v1.integrations import router as integrations_router
+from app.api.v1.materials import router as materials_router
 from app.api.v1.models import router as models_router
 from app.api.v1.nodes import router as nodes_router
 from app.api.v1.quality import router as quality_router
@@ -32,3 +33,4 @@ api_router.include_router(topics_router)
 api_router.include_router(growth_router)
 api_router.include_router(quality_router)
 api_router.include_router(models_router)
+api_router.include_router(materials_router)

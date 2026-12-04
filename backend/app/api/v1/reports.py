@@ -1,9 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from app.api.deps import CurrentUser, DatabaseSession
 from app.schemas.report import ReportDetail, ReportResponse
-from app.services.report_service import ReportService
+from app.services.report_service import ReportService, verify_report_download_token
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -30,6 +30,24 @@ async def download_report(
 ) -> FileResponse:
     service = ReportService(db, user)
     path = await service.file_path(report_id)
+    return FileResponse(
+        path,
+        media_type="text/markdown; charset=utf-8",
+        filename=f"{report_id}.md",
+    )
+
+
+@router.get("/{report_id}/download-public")
+async def download_report_public(
+    report_id: str,
+    expires_at: int,
+    token: str,
+    db: DatabaseSession,
+) -> FileResponse:
+    if not verify_report_download_token(report_id, expires_at, token):
+        raise HTTPException(status_code=403, detail="报告下载链接无效或已过期")
+    service = ReportService(db, user=None)
+    path = await service.public_file_path(report_id)
     return FileResponse(
         path,
         media_type="text/markdown; charset=utf-8",
