@@ -162,6 +162,11 @@ async def test_worker_runs_dag_and_creates_candidates(
         snapshot = await db.scalar(
             select(EvidenceSnapshot).where(EvidenceSnapshot.task_id == job_id)
         )
+        child_jobs = (
+            await db.scalars(
+                select(Job).where(Job.idempotency_key.like(f"growth-{job_id}-%"))
+            )
+        ).all()
     assert job is not None
     assert job.status == "succeeded"
     assert job.result_json["candidate_node_ids"]
@@ -171,6 +176,8 @@ async def test_worker_runs_dag_and_creates_candidates(
     assert {"task.started", "task.step.completed", "task.completed"} <= event_types
     assert client.nodes
     assert client.relations
+    assert child_jobs
+    assert all(job.payload_json["options"]["generation_depth"] == 1 for job in child_jobs)
     async with factory() as db:
         user = await db.scalar(select(User).where(User.id == user_id))
         assert user is not None

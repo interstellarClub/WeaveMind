@@ -98,14 +98,21 @@ async def test_text_ingestion_discovers_candidate_relations(
 
     nodes = await client.get("/api/v1/nodes")
     assert nodes.status_code == 200
-    assert len(nodes.json()) == 2
-    assert nodes.json()[0]["source_ids"]
-    assert nodes.json()[0]["status"] == "staged"
+    knowledge_nodes = [node for node in nodes.json() if node["type"] != "TopicRoot"]
+    assert len(knowledge_nodes) == 2
+    assert knowledge_nodes[0]["source_ids"]
+    assert knowledge_nodes[0]["status"] == "active"
+    assert knowledge_nodes[0]["content_hash"]
 
     pending = await client.get("/api/v1/governance/pending")
     assert pending.status_code == 200
-    assert len(pending.json()["nodes"]) == 2
-    assert len(pending.json()["relations"]) >= 1
+    assert len(pending.json()["nodes"]) == 0
+    assert len(pending.json()["relations"]) == 0
+    relations = await client.get(
+        f"/api/v1/nodes/{knowledge_nodes[0]['node_id']}/relations"
+    )
+    assert relations.json()
+    assert all(item["status"] == "active" for item in relations.json())
 
 
 async def test_document_upload_is_hashed_and_ingested(

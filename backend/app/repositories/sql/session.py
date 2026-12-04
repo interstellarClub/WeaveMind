@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.core.config import get_settings
+from app.core.config import ensure_local_database, get_settings
 
 settings = get_settings()
+ensure_local_database(settings)
 database_url = make_url(settings.database_url)
 if database_url.database and database_url.database != ":memory:":
     Path(database_url.database).parent.mkdir(parents=True, exist_ok=True)

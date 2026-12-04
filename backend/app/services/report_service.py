@@ -39,7 +39,7 @@ def build_markdown_report(
         "",
         center.content,
         "",
-        "## 候选方向",
+        "## 自动准入方向",
         "",
     ]
     for index, node in enumerate(candidate_nodes, start=1):
@@ -73,7 +73,7 @@ def build_markdown_report(
             "",
             *[f"- `{source_id}`：中心节点引用的来源记录" for source_id in center.source_ids],
             "",
-            "> 本报告由 WeaveMind 工作流生成。候选内容仍须经过知识治理确认。",
+        "> 本报告由 WeaveMind 工作流生成。节点和关系已通过自动质量门控，可随时人工修正或归档。",
         ]
     )
     return "\n".join(lines)

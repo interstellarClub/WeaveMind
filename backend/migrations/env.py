@@ -1,7 +1,7 @@
 from logging.config import fileConfig
 
 from alembic import context
-from app.core.config import get_settings
+from app.core.config import ensure_local_database, get_settings
 from app.repositories.sql.models import Base
 from sqlalchemy import engine_from_config, pool
 
@@ -10,6 +10,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
+ensure_local_database(settings)
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("+aiosqlite", ""))
 target_metadata = Base.metadata
 

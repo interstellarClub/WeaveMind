@@ -9,11 +9,12 @@ from fastapi import UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai.providers import build_chat_model
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domain.nodes import NodeStatus
 from app.domain.privacy import PrivacyLevel
-from app.domain.relations import RelationStatus
+from app.domain.relations import RelationStatus, RelationType
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import (
     IngestionRun,
@@ -27,7 +28,9 @@ from app.schemas.source import SourceResponse
 from app.services.embedding_service import tokenize
 from app.services.graph_service import GraphService
 from app.services.object_store import ObjectStore
+from app.services.relation_scorer import relation_passes, score_relation
 from app.services.retrieval_service import LocalRetrievalService
+from app.services.topic_service import TopicService
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 TEXT_MIME_TYPES = {"text/plain", "text/markdown", "application/json"}
@@ -325,10 +328,16 @@ async def process_pending_source(
                     content=source.raw_text,
                     content_summary=_summary_from_text(source.raw_text),
                     entity_tags=_tags_from_text(source.raw_text),
-                    status=NodeStatus.STAGED,
+                    status=NodeStatus.ACTIVE,
                     privacy_level=privacy,
                     source_ids=[source.id],
                 )
+            )
+            await TopicService(graph).resolve(
+                topic=node.entity_tags[0] if node.entity_tags else node.title,
+                description=f"由输入“{node.title}”自动归纳的主题。",
+                link_existing=True,
+                max_links=10,
             )
             await discover_relations(graph, node)
             if source.channel == "qq":
@@ -385,6 +394,32 @@ async def discover_relations(graph: GraphService, new_node: NodeResponse) -> Non
             if item.shared_terms
             else "similar"
         )
+        settings = get_settings()
+        model = build_chat_model(settings)
+        validation = await model.generate_json(
+            purpose="RelationJudge",
+            payload={
+                "source": new_node.model_dump(mode="json"),
+                "target": item.node.model_dump(mode="json"),
+                "proposed_relation_type": relation_type,
+            },
+            privacy_level=PrivacyLevel(new_node.privacy_level),
+        )
+        validated_type = str(validation.get("relation_type", relation_type))
+        if validated_type in {value.value for value in RelationType}:
+            relation_type = validated_type
+        model_confidence = float(validation.get("confidence", 0.55))
+        ensemble = validation.get("_ensemble", {})
+        if ensemble.get("cross_validated") and ensemble.get("agreement", 0) < 0.51:
+            continue
+        score = score_relation(
+            new_node,
+            item.node,
+            relation_type=relation_type,
+            model_confidence=model_confidence,
+        )
+        if not relation_passes(score, relation_type):
+            continue
         key = (new_node.node_id, item.node.node_id, relation_type)
         reverse_key = (item.node.node_id, new_node.node_id, relation_type)
         if key in existing_keys or reverse_key in existing_keys:
@@ -394,8 +429,16 @@ async def discover_relations(graph: GraphService, new_node: NodeResponse) -> Non
                 source_node_id=new_node.node_id,
                 target_node_id=item.node.node_id,
                 relation_type=relation_type,
-                status=RelationStatus.QUARANTINED,
-                confidence=round(item.score, 3),
+                status=RelationStatus.ACTIVE,
+                confidence=score.confidence,
+                association_score=score.association_score,
+                semantic_similarity=score.semantic_similarity,
+                lexical_similarity=score.lexical_similarity,
+                topic_cohesion=score.topic_cohesion,
+                evidence_support=score.evidence_support,
+                graph_support=score.graph_support,
+                model_confidence=score.model_confidence,
+                score_version=score.score_version,
                 reason=(
                     "本地混合召回发现共享概念：" + "、".join(item.shared_terms[:6])
                     if item.shared_terms

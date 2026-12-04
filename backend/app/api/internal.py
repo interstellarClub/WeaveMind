@@ -19,6 +19,7 @@ from app.schemas.graph import (
 from app.services.graph_service import GraphService
 from app.services.integration_service import IntegrationService
 from app.services.source_service import process_pending_source
+from app.services.topic_service import TopicService
 
 router = APIRouter()
 
@@ -72,7 +73,12 @@ async def graph_command(
         request_id=request.state.request_id,
     )
     if body.command == "create_node":
-        return await service.create_node(NodeCreate.model_validate(body.payload))
+        node = await service.create_node(NodeCreate.model_validate(body.payload))
+        await TopicService(service).resolve(
+            topic=node.entity_tags[0] if node.entity_tags else node.title,
+            link_existing=True,
+        )
+        return node
     return await service.create_relation(RelationCreate.model_validate(body.payload))
 
 

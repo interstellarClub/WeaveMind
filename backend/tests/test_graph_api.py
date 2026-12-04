@@ -99,7 +99,9 @@ async def test_graph_crud_governance_and_subgraph(
     )
     assert relation.status_code == 201, relation.text
     relation_data = relation.json()
-    assert relation_data["status"] == "quarantined"
+    assert relation_data["status"] == "active"
+    assert relation_data["association_score"] > 0
+    assert relation_data["confidence"] > 0
 
     subgraph = await client.get(
         "/api/v1/graph/subgraph",
@@ -111,14 +113,14 @@ async def test_graph_crud_governance_and_subgraph(
 
     overview = await client.get("/api/v1/graph/overview")
     assert overview.status_code == 200, overview.text
-    assert overview.json()["node_count"] == 2
+    assert overview.json()["node_count"] == 4
     assert overview.json()["relation_count"] == 1
     assert overview.json()["pending_nodes"] == 1
-    assert overview.json()["pending_relations"] == 1
+    assert overview.json()["pending_relations"] == 0
 
     nodes = await client.get("/api/v1/nodes")
     assert nodes.status_code == 200
-    assert len(nodes.json()) == 2
+    assert len([node for node in nodes.json() if node["type"] != "TopicRoot"]) == 2
 
     events = await client.get("/api/v1/events")
     assert events.status_code == 200
@@ -130,14 +132,14 @@ async def test_graph_crud_governance_and_subgraph(
     pending = await client.get("/api/v1/governance/pending")
     assert pending.status_code == 200
     assert len(pending.json()["nodes"]) == 1
-    assert len(pending.json()["relations"]) == 1
+    assert len(pending.json()["relations"]) == 0
 
-    decision = await client.post(
-        f"/api/v1/governance/relations/{relation_data['relation_id']}/decision",
-        json={"decision": "confirm", "expected_version": 1},
+    decision = await client.patch(
+        f"/api/v1/relations/{relation_data['relation_id']}",
+        json={"reason": "人工补充关系依据", "expected_version": 1},
     )
     assert decision.status_code == 200, decision.text
-    assert decision.json()["status"] == "promoted"
+    assert decision.json()["status"] == "active"
     assert decision.json()["version"] == 2
 
     communities = await client.get("/api/v1/graph/communities")
@@ -211,6 +213,56 @@ async def test_graph_persists_after_store_restart(
         assert response.json()["title"] == "持久化验证"
     finally:
         reopened.close()
+
+
+async def test_topic_resolution_reuses_existing_root(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    await client.post(
+        "/api/v1/nodes",
+        json={
+            "type": "Idea",
+            "title": "知识管理自动化",
+            "content": "用知识图谱自动发现矛盾与互补关系。",
+            "entity_tags": ["知识管理"],
+        },
+    )
+
+    first = await client.post(
+        "/api/v1/topics/resolve",
+        json={"topic": "知识管理", "link_existing": True},
+    )
+    second = await client.post(
+        "/api/v1/topics/resolve",
+        json={"topic": "知识管理", "link_existing": True},
+    )
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["topic"]["type"] == "TopicRoot"
+    assert second.json()["reused"] is True
+    assert second.json()["topic"]["node_id"] == first.json()["topic"]["node_id"]
+
+
+async def test_growth_and_quality_endpoints(
+    graph_client: tuple[AsyncClient, GraphStore, Path, Path],
+) -> None:
+    client, _, _, _ = graph_client
+    status = await client.get("/api/v1/growth/status")
+    assert status.status_code == 200, status.text
+    assert status.json()["policy"]["max_nodes_per_run"] == 3
+
+    updated = await client.patch(
+        "/api/v1/growth/policy",
+        json={"max_nodes_per_run": 2, "min_value_score": 0.6},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["max_nodes_per_run"] == 2
+
+    quality = await client.get("/api/v1/quality/summary")
+    assert quality.status_code == 200, quality.text
+    assert "overview" in quality.json()
 
 
 async def test_merge_and_split_preserve_history(

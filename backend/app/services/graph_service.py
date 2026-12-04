@@ -3,9 +3,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.ids import new_id
 from app.domain.nodes import NodeStatus, validate_node_transition
+from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationStatus, validate_relation_transition
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.ladybug.graph_repository import GraphRepository
@@ -31,6 +33,10 @@ from app.schemas.graph import (
 )
 from app.services.audit_service import write_audit
 from app.services.event_service import EventService
+from app.services.fingerprint_service import (
+    FINGERPRINT_VERSION,
+    build_node_fingerprint_with_provider,
+)
 
 
 def _snapshot(payload: NodeResponse | RelationResponse) -> dict[str, Any]:
@@ -50,8 +56,36 @@ class GraphService:
         self.db = db
         self.user = user
         self.request_id = request_id
+        self.settings = get_settings()
 
     async def create_node(self, payload: NodeCreate) -> NodeResponse:
+        fingerprint = await build_node_fingerprint_with_provider(
+            self.settings,
+            title=payload.title,
+            content=payload.content,
+            tags=payload.entity_tags,
+            privacy_level=PrivacyLevel(payload.privacy_level),
+        )
+        existing = await self.repository.find_node_by_content_hash(
+            self.user.id,
+            fingerprint.content_hash,
+        )
+        if existing is not None:
+            merged_sources = list(
+                dict.fromkeys(
+                    [*existing.get("source_ids", []), *payload.source_ids]
+                )
+            )
+            if merged_sources != existing.get("source_ids", []):
+                existing = await self.repository.update_node(
+                    existing["node_id"],
+                    self.user.id,
+                    {
+                        "source_ids": merged_sources,
+                        "updated_at": datetime.now(UTC),
+                    },
+                )
+            return await self.get_node(existing["node_id"])
         now = datetime.now(UTC)
         data = payload.model_dump(mode="json")
         node = {
@@ -59,12 +93,30 @@ class GraphService:
             "node_id": new_id("node"),
             "owner_id": self.user.id,
             "created_by": self.user.id,
-            "embedding_model": "",
+            "embedding_model": fingerprint.embedding_model,
             "created_at": now,
             "updated_at": now,
             "version": 1,
         }
         result = NodeResponse.model_validate(await self.repository.create_node(node))
+        await self.repository.store_fingerprint(
+            node_id=result.node_id,
+            owner_id=self.user.id,
+            content_hash=fingerprint.content_hash,
+            simhash64=fingerprint.simhash64,
+            embedding=fingerprint.embedding,
+            embedding_model=fingerprint.embedding_model,
+            embedding_dimension=fingerprint.embedding_dimension,
+            fingerprint_version=fingerprint.fingerprint_version,
+            updated_at=now,
+        )
+        result = result.model_copy(
+            update={
+                "content_hash": fingerprint.content_hash,
+                "simhash64": fingerprint.simhash64,
+                "fingerprint_version": FINGERPRINT_VERSION,
+            }
+        )
         await self._record_node_version(result, "创建节点")
         await write_audit(
             self.db,
@@ -88,7 +140,17 @@ class GraphService:
         node = await self.repository.get_node(node_id, self.user.id)
         if node is None:
             raise AppError(404, "node_not_found", "节点不存在")
-        return NodeResponse.model_validate(node)
+        result = NodeResponse.model_validate(node)
+        fingerprint = await self.repository.get_fingerprint(node_id, self.user.id)
+        if fingerprint is None:
+            return result
+        return result.model_copy(
+            update={
+                "content_hash": fingerprint["content_hash"],
+                "simhash64": fingerprint["simhash64"],
+                "fingerprint_version": fingerprint["fingerprint_version"],
+            }
+        )
 
     async def list_nodes(
         self,
@@ -101,7 +163,7 @@ class GraphService:
             limit=limit,
             include_archived=include_archived,
         )
-        return [NodeResponse.model_validate(row) for row in rows]
+        return [await self.get_node(row["node_id"]) for row in rows]
 
     async def update_node(
         self,
@@ -183,6 +245,24 @@ class GraphService:
             "version": 1,
         }
         result = RelationResponse.model_validate(await self.repository.create_relation(relation))
+        score_payload = {
+            "association_score": payload.association_score,
+            "confidence": payload.confidence,
+            "semantic_similarity": payload.semantic_similarity,
+            "lexical_similarity": payload.lexical_similarity,
+            "topic_cohesion": payload.topic_cohesion,
+            "evidence_support": payload.evidence_support,
+            "graph_support": payload.graph_support,
+            "model_confidence": payload.model_confidence,
+            "score_version": payload.score_version,
+        }
+        await self.repository.store_relation_score(
+            relation_id=result.relation_id,
+            owner_id=self.user.id,
+            scores=score_payload,
+            updated_at=now,
+        )
+        result = result.model_copy(update=score_payload)
         await self._record_relation_version(result, "创建候选关系")
         await write_audit(
             self.db,
@@ -206,7 +286,9 @@ class GraphService:
         relation = await self.repository.get_relation(relation_id, self.user.id)
         if relation is None:
             raise AppError(404, "relation_not_found", "关系不存在")
-        return RelationResponse.model_validate(relation)
+        result = RelationResponse.model_validate(relation)
+        score = await self.repository.get_relation_score(relation_id, self.user.id)
+        return result.model_copy(update=score or {})
 
     async def update_relation(
         self,
@@ -274,7 +356,14 @@ class GraphService:
     async def relations_for_node(self, node_id: str) -> list[RelationResponse]:
         await self.get_node(node_id)
         rows = await self.repository.list_relations_for_node(node_id, self.user.id)
-        return [RelationResponse.model_validate(row) for row in rows]
+        result = []
+        for row in rows:
+            relation = RelationResponse.model_validate(row)
+            score = await self.repository.get_relation_score(
+                relation.relation_id, self.user.id
+            )
+            result.append(relation.model_copy(update=score or {}))
+        return result
 
     async def subgraph(
         self,
@@ -296,11 +385,21 @@ class GraphService:
             for node_id in frontier:
                 for item in await self.repository.list_relations_for_node(node_id, self.user.id):
                     relation = RelationResponse.model_validate(item)
-                    if not include_candidates and relation.status != RelationStatus.PROMOTED:
+                    if not include_candidates and relation.status not in {
+                        RelationStatus.ACTIVE,
+                        RelationStatus.PROMOTED,
+                    }:
                         continue
                     if relation_types and relation.relation_type.value not in relation_types:
                         continue
                     relations[relation.relation_id] = relation
+                    score = await self.repository.get_relation_score(
+                        relation.relation_id, self.user.id
+                    )
+                    if score:
+                        relations[relation.relation_id] = relation.model_copy(
+                            update=score
+                        )
                     other_id = (
                         relation.target_node_id
                         if relation.source_node_id == node_id
@@ -329,7 +428,7 @@ class GraphService:
         adjacency: dict[str, set[str]] = {node.node_id: set() for node in nodes}
         for relation in relations:
             if (
-                relation["status"] == RelationStatus.PROMOTED
+                relation["status"] in {RelationStatus.ACTIVE, RelationStatus.PROMOTED}
                 and relation["source_node_id"] in adjacency
                 and relation["target_node_id"] in adjacency
             ):
@@ -469,21 +568,14 @@ class GraphService:
                 "node.merged_source",
                 duplicate.version,
             )
-            relation = await self.create_relation(
+            await self.create_relation(
                 RelationCreate(
                     source_node_id=updated.node_id,
                     target_node_id=duplicate.node_id,
                     relation_type="derived_from",
                     reason=payload.reason,
-                    status=RelationStatus.QUARANTINED,
+                    status=RelationStatus.ACTIVE,
                 )
-            )
-            await self._transition_relation(
-                relation,
-                RelationStatus.PROMOTED,
-                "节点合并派生关系",
-                "relation.promoted",
-                relation.version,
             )
         await self.db.commit()
         return updated
@@ -495,28 +587,21 @@ class GraphService:
             node = await self.create_node(
                 NodeCreate(
                     **part.model_dump(mode="json"),
-                    status=NodeStatus.PROMOTED,
+                    status=NodeStatus.ACTIVE,
                     source_ids=original.source_ids,
                     layout_x=original.layout_x,
                     layout_y=original.layout_y,
                 )
             )
             created.append(node)
-            relation = await self.create_relation(
+            await self.create_relation(
                 RelationCreate(
                     source_node_id=node.node_id,
                     target_node_id=original.node_id,
                     relation_type="derived_from",
                     reason=payload.reason,
-                    status=RelationStatus.QUARANTINED,
+                    status=RelationStatus.ACTIVE,
                 )
-            )
-            await self._transition_relation(
-                relation,
-                RelationStatus.PROMOTED,
-                "节点拆分派生关系",
-                "relation.promoted",
-                relation.version,
             )
         await self._transition_node(
             original,

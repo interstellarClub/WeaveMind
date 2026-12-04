@@ -12,6 +12,7 @@ from app.schemas.graph import (
 from app.schemas.task import AITaskCreate, NodeActionCreate, TaskResponse
 from app.services.graph_service import GraphService
 from app.services.task_service import TaskService
+from app.services.topic_service import TopicService
 
 router = APIRouter(prefix="/nodes", tags=["nodes"])
 
@@ -38,7 +39,13 @@ async def create_node(
     user: CurrentUser,
     graph_store: GraphStoreDep,
 ) -> NodeResponse:
-    return await _service(request, db, user, graph_store).create_node(payload)
+    graph = _service(request, db, user, graph_store)
+    node = await graph.create_node(payload)
+    await TopicService(graph).resolve(
+        topic=node.entity_tags[0] if node.entity_tags else node.title,
+        link_existing=True,
+    )
+    return node
 
 
 @router.get("", response_model=list[NodeResponse])

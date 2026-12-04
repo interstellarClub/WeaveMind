@@ -7,19 +7,20 @@ source ingestion, durable jobs, Worker recovery, reports, QQ pairing and Outbox.
 
 ## Retrieval and relation quality
 
-Build a manually labeled set containing positive and negative examples for:
+Use `docs/evaluation/relation-cases-v2.json` and:
 
-- `similar`
-- `complementary`
-- `tension`
+```bash
+PYTHONPATH=backend uv run python scripts/evaluate_relation_quality.py
+```
 
-Report precision, recall, F1, false-positive rate and evidence coverage by
-relation type. Compare:
+The report contains per-relation Precision, Recall and F1, Macro-F1, PR-AUC,
+false-positive rate, Brier Score and ECE. The dataset must contain positives,
+hard negatives and explicit `no_relation` cases. Splits must be grouped by topic
+to prevent leakage.
 
-1. Lexical baseline.
-2. Local hash embedding.
-3. Hybrid lexical + graph neighborhood.
-4. Optional model-assisted classification.
+Compare lexical, current Hash Embedding, topic-aware scoring and external
+model-assisted scoring. The initial small set is a regression smoke test, not a
+claim of production accuracy.
 
 ## Reliability
 

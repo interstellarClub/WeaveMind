@@ -39,6 +39,17 @@ class LocalAnalyticModel:
                 "goal": f"围绕“{title}”执行 {mode}",
                 "constraints": ["候选先行", "保留理由", "检查反例"],
             }
+        if purpose == "RelationJudge":
+            return {
+                "relation_type": payload.get("proposed_relation_type", "similar"),
+                "confidence": 0.80,
+                "reason": "本地规则根据共享主题和冲突标记完成初筛",
+            }
+        if purpose == "TopicInducer":
+            return {
+                "topic": payload.get("proposed_topic", title),
+                "confidence": 0.65,
+            }
         if purpose == "DivergentThinker":
             if mode == "deepen":
                 candidates = [
@@ -159,6 +170,6 @@ class OpenAICompatibleModel:
 
 
 def build_chat_model(settings: Settings) -> ChatModel:
-    if settings.ai_provider == "openai_compatible":
-        return OpenAICompatibleModel(settings)
-    return LocalAnalyticModel()
+    from app.ai.ensemble import build_ensemble
+
+    return build_ensemble(settings)

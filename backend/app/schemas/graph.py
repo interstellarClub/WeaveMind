@@ -21,8 +21,8 @@ class NodeCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_manual_status(self) -> "NodeCreate":
-        if self.status not in {NodeStatus.STAGED, NodeStatus.PROMOTED}:
-            raise ValueError("user-created nodes may only start as staged or promoted")
+        if self.status not in {NodeStatus.ACTIVE, NodeStatus.STAGED, NodeStatus.PROMOTED}:
+            raise ValueError("user-created nodes may only start as active, staged or promoted")
         return self
 
 
@@ -51,6 +51,9 @@ class NodeResponse(BaseModel):
     privacy_level: PrivacyLevel
     source_ids: list[str]
     embedding_model: str
+    content_hash: str | None = None
+    simhash64: int | None = None
+    fingerprint_version: str | None = None
     created_at: datetime
     updated_at: datetime
     version: int
@@ -66,14 +69,26 @@ class RelationCreate(BaseModel):
     reason: str = Field(default="", max_length=4000)
     evidence_refs: list[str] = Field(default_factory=list)
     confidence: float = Field(default=0.5, ge=0, le=1)
-    status: RelationStatus = RelationStatus.QUARANTINED
+    association_score: float = Field(default=0.5, ge=0, le=1)
+    semantic_similarity: float = Field(default=0.0, ge=0, le=1)
+    lexical_similarity: float = Field(default=0.0, ge=0, le=1)
+    topic_cohesion: float = Field(default=0.0, ge=0, le=1)
+    evidence_support: float = Field(default=0.0, ge=0, le=1)
+    graph_support: float = Field(default=0.0, ge=0, le=1)
+    model_confidence: float = Field(default=0.0, ge=0, le=1)
+    score_version: str = "relation-score-v1"
+    status: RelationStatus = RelationStatus.ACTIVE
 
     @model_validator(mode="after")
     def nodes_must_differ(self) -> "RelationCreate":
         if self.source_node_id == self.target_node_id:
             raise ValueError("a relation must connect two different nodes")
-        if self.status not in {RelationStatus.STAGED, RelationStatus.QUARANTINED}:
-            raise ValueError("new relations must start as staged or quarantined")
+        if self.status not in {
+            RelationStatus.ACTIVE,
+            RelationStatus.STAGED,
+            RelationStatus.QUARANTINED,
+        }:
+            raise ValueError("new relations must start as active, staged or quarantined")
         return self
 
 
@@ -93,6 +108,14 @@ class RelationResponse(BaseModel):
     relation_type: RelationType
     status: RelationStatus
     confidence: float
+    association_score: float = 0.0
+    semantic_similarity: float = 0.0
+    lexical_similarity: float = 0.0
+    topic_cohesion: float = 0.0
+    evidence_support: float = 0.0
+    graph_support: float = 0.0
+    model_confidence: float = 0.0
+    score_version: str = "relation-score-v1"
     activity_weight: float
     evidence_refs: list[str]
     reason: str

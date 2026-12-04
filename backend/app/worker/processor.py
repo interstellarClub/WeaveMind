@@ -11,6 +11,8 @@ from app.domain.relations import RelationType
 from app.repositories.sql.models import EvidenceSnapshot, Job, TaskStep
 from app.repositories.sql.session import SessionLocal
 from app.services.event_service import EventService
+from app.services.growth_service import GrowthPolicy
+from app.services.relation_scorer import relation_passes, score_relation_text
 from app.services.report_service import create_workflow_report
 from app.worker.client import GraphCommandClient
 from app.workflows.dag import DAGExecutor
@@ -170,35 +172,108 @@ async def process_job(
                 return
             synthesis = outputs["synthesizer"]
             candidates = synthesis.get("candidates", [])
+            policy = GrowthPolicy.from_options(job.payload_json.get("options", {}))
             created_ids: list[str] = []
             created_nodes = []
-            for candidate in candidates[:3]:
+            for candidate in candidates[: policy.max_nodes_per_run]:
+                relation_type = candidate.get("relation_type", "complementary")
+                if relation_type not in {item.value for item in RelationType}:
+                    relation_type = "complementary"
+                model_confidence = float(candidate.get("confidence", 0.65))
+                score = score_relation_text(
+                    center,
+                    target_title=candidate["title"],
+                    target_content=candidate["content"],
+                    target_tags=center.entity_tags,
+                    target_source_ids=center.source_ids,
+                    relation_type=relation_type,
+                    model_confidence=model_confidence,
+                )
+                admitted, value_score, suppression_reason = policy.admit(score)
+                if admitted and not relation_passes(score, relation_type):
+                    admitted = False
+                    suppression_reason = "relation_below_threshold"
+                if not admitted:
+                    await _emit(
+                        session,
+                        user_id=job.user_id,
+                        task_id=job.id,
+                        event_type="growth.suppressed",
+                        payload={
+                            "task_id": job.id,
+                            "title": candidate.get("title", ""),
+                            "reason": suppression_reason,
+                            "value_score": value_score,
+                        },
+                    )
+                    continue
                 node_payload = {
                     "type": candidate.get("type", "Idea"),
                     "title": candidate["title"],
                     "content": candidate["content"],
                     "content_summary": candidate["content"][:280],
                     "entity_tags": center.entity_tags,
-                    "status": "staged",
+                    "status": "active",
                     "privacy_level": privacy.value,
                     "source_ids": center.source_ids,
                 }
                 created = await client.create_node(job.user_id, node_payload)
                 created_ids.append(created.node_id)
                 created_nodes.append(created)
-                relation_type = candidate.get("relation_type", "complementary")
-                if relation_type not in {item.value for item in RelationType}:
-                    relation_type = "complementary"
                 await client.create_relation(
                     job.user_id,
                     {
                         "source_node_id": created.node_id,
                         "target_node_id": center.node_id,
                         "relation_type": relation_type,
-                        "reason": f"由 {job.type} 工作流生成，等待人工审核",
+                        "reason": f"由 {job.type} 工作流自动生成并通过质量门控",
                         "evidence_refs": center.source_ids,
-                        "confidence": float(candidate.get("confidence", 0.65)),
-                        "status": "quarantined",
+                        "confidence": score.confidence,
+                        "association_score": score.association_score,
+                        "semantic_similarity": score.semantic_similarity,
+                        "lexical_similarity": score.lexical_similarity,
+                        "topic_cohesion": score.topic_cohesion,
+                        "evidence_support": score.evidence_support,
+                        "graph_support": score.graph_support,
+                        "model_confidence": score.model_confidence,
+                        "score_version": score.score_version,
+                        "status": "active",
+                    },
+                )
+
+            generation_depth = int(job.payload_json.get("options", {}).get("generation_depth", 0))
+            if generation_depth < policy.max_autonomous_depth:
+                for created in created_nodes:
+                    session.add(
+                        Job(
+                            user_id=job.user_id,
+                            type="expand",
+                            status="queued",
+                            payload_json={
+                                "task_type": "expand",
+                                "input_text": "围绕自动生长节点寻找一个高价值、非重复的新方向。",
+                                "context": {"center_node_ids": [created.node_id]},
+                                "options": {
+                                    "auto_grow": True,
+                                    "generation_depth": generation_depth + 1,
+                                    "max_nodes": policy.max_nodes_per_run,
+                                    "max_relations": policy.max_relations_per_run,
+                                    "max_autonomous_depth": policy.max_autonomous_depth,
+                                },
+                            },
+                            idempotency_key=f"growth-{job.id}-{created.node_id}",
+                        )
+                    )
+                await session.commit()
+                await _emit(
+                    session,
+                    user_id=job.user_id,
+                    task_id=job.id,
+                    event_type="growth.queued",
+                    payload={
+                        "task_id": job.id,
+                        "child_count": len(created_nodes),
+                        "generation_depth": generation_depth + 1,
                     },
                 )
 

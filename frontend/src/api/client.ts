@@ -1,6 +1,8 @@
 import type {
   EventRecord,
   GraphOverview,
+  GrowthStatus,
+  ModelStatus,
   IngestionAccepted,
   CommitmentRecord,
   NodeCreatePayload,
@@ -17,6 +19,8 @@ import type {
   TaskDetail,
   TaskRecord,
   TaskType,
+  TopicResolveResult,
+  QualitySummary,
   User,
 } from "../types";
 
@@ -156,5 +160,19 @@ export const api = {
     }),
   revokeQQBinding: (bindingId: string) =>
     request<void>(`/integrations/qq/${bindingId}`, { method: "DELETE" }),
+  resolveTopic: (topic: string, description = "") =>
+    request<TopicResolveResult>("/topics/resolve", {
+      method: "POST",
+      body: JSON.stringify({ topic, description, link_existing: true }),
+    }),
+  topics: () => request<NodeRecord[]>("/topics"),
+  growthStatus: () => request<GrowthStatus>("/growth/status"),
+  updateGrowthPolicy: (policy: Partial<GrowthStatus["policy"]>) =>
+    request<GrowthStatus["policy"]>("/growth/policy", {
+      method: "PATCH",
+      body: JSON.stringify(policy),
+    }),
+  qualitySummary: () => request<QualitySummary>("/quality/summary"),
+  modelStatus: () => request<ModelStatus>("/models/status"),
 };
 

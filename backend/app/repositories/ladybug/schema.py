@@ -71,4 +71,47 @@ SCHEMA_STATEMENTS = (
         updated_at TIMESTAMP,
         version INT64
     )""",
+    """CREATE NODE TABLE IF NOT EXISTS NodeFingerprint(
+        node_id STRING,
+        owner_id STRING,
+        content_hash STRING,
+        simhash64 INT64,
+        embedding FLOAT[],
+        embedding_model STRING,
+        embedding_dimension INT64,
+        fingerprint_version STRING,
+        created_at TIMESTAMP,
+        updated_at TIMESTAMP,
+        PRIMARY KEY(node_id)
+    )""",
+    """CREATE REL TABLE IF NOT EXISTS HasFingerprint(
+        FROM KnowledgeNode TO NodeFingerprint,
+        created_at TIMESTAMP
+    )""",
+    """CREATE NODE TABLE IF NOT EXISTS RelationScore(
+        relation_id STRING,
+        owner_id STRING,
+        association_score DOUBLE,
+        confidence DOUBLE,
+        semantic_similarity DOUBLE,
+        lexical_similarity DOUBLE,
+        topic_cohesion DOUBLE,
+        evidence_support DOUBLE,
+        graph_support DOUBLE,
+        model_confidence DOUBLE,
+        score_version STRING,
+        updated_at TIMESTAMP,
+        PRIMARY KEY(relation_id)
+    )""",
+    """CREATE REL TABLE IF NOT EXISTS TopicMembership(
+        FROM KnowledgeNode TO KnowledgeNode,
+        membership_id STRING,
+        membership_role STRING,
+        association_score DOUBLE,
+        confidence DOUBLE,
+        assigned_by STRING,
+        manual_override BOOLEAN,
+        created_at TIMESTAMP,
+        updated_at TIMESTAMP
+    )""",
 )

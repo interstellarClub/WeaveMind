@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#173d32" />
+    <title>WeaveMind · 松果CAM DEMO</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-a"></div>
+    <div class="ambient ambient-b"></div>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">PINEACAM EDGE DEMO</p>
+        <h1>WeaveMind <span>灵感织网</span></h1>
+      </div>
+      <div class="status-strip">
+        <span class="pill" id="device-pill">设备检测中</span>
+        <span class="pill" id="model-pill">模型检测中</span>
+        <span class="pill" id="sync-pill">同步检测中</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero card">
+        <div>
+          <p class="eyebrow">CAPTURE → UNDERSTAND → CONNECT</p>
+          <h2>在松果CAM 上，把一个灵感自动织入知识图谱。</h2>
+          <p class="muted">
+            输入文字或照片，设备会完成本地预处理、自动关系发现并直接写入图谱。
+            外部大模型只在授权后参与，数据默认留在设备。
+          </p>
+        </div>
+        <div class="metrics">
+          <div><strong id="metric-nodes">0</strong><span>节点</span></div>
+          <div><strong id="metric-relations">0</strong><span>关系</span></div>
+          <div><strong id="metric-events">0</strong><span>事件</span></div>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <section class="card capture-card">
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">01 · CAPTURE</p>
+              <h2>捕获灵感</h2>
+            </div>
+            <span class="badge">本地优先</span>
+          </div>
+          <label for="note">文字内容</label>
+          <textarea
+            id="note"
+            rows="5"
+            placeholder="例如：个人知识管理不应该只做分类，还要主动发现想法间的矛盾和融合机会。"
+          ></textarea>
+          <div class="capture-actions">
+            <label class="file-button">
+              选择图片
+              <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" />
+            </label>
+            <button class="button secondary" id="camera-button" type="button">设备拍照</button>
+            <select id="privacy-level" aria-label="隐私等级">
+              <option value="L1">L1 普通</option>
+              <option value="L2">L2 私密</option>
+              <option value="L3">L3 禁止外传</option>
+              <option value="L0">L0 公开</option>
+            </select>
+          </div>
+          <div id="image-preview" class="image-preview hidden">
+            <img id="preview-image" alt="待处理图片预览" />
+            <button class="text-button" id="clear-image" type="button">移除图片</button>
+          </div>
+          <label class="checkbox-row">
+            <input id="allow-external" type="checkbox" checked />
+            允许在隐私策略通过后调用外部大模型
+          </label>
+          <button class="button primary wide" id="ingest-button" type="button">
+            整理并写入图谱
+          </button>
+          <div id="ingest-message" class="message" aria-live="polite"></div>
+        </section>
+
+        <section class="card process-card">
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">02 · PROCESS</p>
+              <h2>设备处理链</h2>
+            </div>
+            <span class="badge amber" id="processing-model">离线分析</span>
+          </div>
+          <ol class="pipeline">
+            <li><span>1</span><div><strong>安全落盘</strong><small>原始信息与媒体内容寻址保存</small></div></li>
+            <li><span>2</span><div><strong>本地预处理</strong><small>规范化、摘要、标签与图片元数据</small></div></li>
+            <li><span>3</span><div><strong>外部推理</strong><small>仅在授权后调用，失败自动本地降级</small></div></li>
+            <li><span>4</span><div><strong>自动建边</strong><small>AI 分析后直接写入图数据库，可人工修改</small></div></li>
+          </ol>
+          <div class="model-box">
+            <span>当前模型路径</span>
+            <strong id="model-detail">local-analytic</strong>
+            <small id="model-hint">未配置外部模型时仍可完整演示</small>
+          </div>
+        </section>
+      </div>
+
+      <section class="card graph-card">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">03 · KNOWLEDGE GRAPH</p>
+            <h2>本地灵感图谱</h2>
+          </div>
+          <div class="legend">
+            <span><i class="dot inspiration"></i>Inspiration</span>
+            <span><i class="dot idea"></i>Idea</span>
+            <span><i class="dot relation"></i>自动关系</span>
+          </div>
+        </div>
+        <div class="graph-layout">
+          <div class="graph-stage" id="graph-stage">
+            <svg id="graph-lines" viewBox="0 0 720 420" aria-hidden="true"></svg>
+            <div id="graph-nodes"></div>
+            <div class="empty-state hidden" id="graph-empty">还没有节点。</div>
+          </div>
+          <aside class="node-inspector">
+            <p class="eyebrow">NODE FOCUS</p>
+            <h3 id="focus-title">选择一个节点</h3>
+            <p id="focus-summary" class="muted">点击图中的节点，查看摘要并继续深化。</p>
+            <div id="focus-tags" class="tags"></div>
+            <button class="button secondary wide" id="expand-button" type="button" disabled>
+              用 AI 深化这个节点
+            </button>
+            <button class="button secondary wide" id="edit-node-button" type="button" disabled>
+              人工修改节点
+            </button>
+            <div id="expand-message" class="message" aria-live="polite"></div>
+          </aside>
+        </div>
+        <div id="relation-list" class="relation-list"></div>
+      </section>
+
+      <div class="workspace lower">
+        <section class="card">
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">04 · GRAPH NATIVE</p>
+              <h2>图数据库状态</h2>
+            </div>
+            <span class="badge green">LadybugDB</span>
+          </div>
+          <p class="muted">
+            松果CAM 直接把来源、知识节点和事件保存为顶点，把来源派生、知识关系和事件关联保存为边。
+            AI 建立的关系立即生效，不再经过确认状态。
+          </p>
+          <div class="db-stats">
+            <div><strong id="db-node-count">0</strong><span>知识顶点</span></div>
+            <div><strong id="db-edge-count">0</strong><span>语义边</span></div>
+            <div><strong id="db-source-count">0</strong><span>来源顶点</span></div>
+            <div><strong id="db-event-count">0</strong><span>事件顶点</span></div>
+          </div>
+          <div class="model-box">
+            <span>底层数据库</span>
+            <strong>LadybugDB · 点/边属性图</strong>
+            <small id="db-path">weavemind.lbug</small>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">05 · SAFE SYNC</p>
+              <h2>加密同步</h2>
+            </div>
+            <span class="badge green" id="crypto-badge">检测中</span>
+          </div>
+          <p class="muted">
+            设备导出图数据库一致视图，并在离开设备前完成加密与完整性校验。
+            云端只保存密文。
+          </p>
+          <label for="sync-target">同步目标</label>
+          <select id="sync-target">
+            <option value="local">本机演示目录（推荐先验收）</option>
+            <option value="webdav">WebDAV 线上目录</option>
+          </select>
+          <div id="webdav-fields" class="form-grid hidden">
+            <label>WebDAV 地址<input id="webdav-url" placeholder="https://cloud.example.com/dav/weavemind/" /></label>
+            <label>用户名<input id="webdav-user" autocomplete="username" /></label>
+            <label>密码<input id="webdav-password" type="password" autocomplete="current-password" /></label>
+          </div>
+          <label for="sync-passphrase">恢复口令（至少 8 位）</label>
+          <input id="sync-passphrase" type="password" value="weavemind-demo-sync" autocomplete="off" />
+          <p class="hint">演示默认口令仅用于本地验收，正式使用时应由用户自行设置并离线保存恢复码。</p>
+          <div class="button-row">
+            <button class="button primary" id="sync-button" type="button">创建加密快照</button>
+            <button class="button secondary" id="verify-button" type="button">校验最近快照</button>
+          </div>
+          <div id="sync-message" class="message" aria-live="polite"></div>
+          <div id="sync-list" class="sync-list"></div>
+        </section>
+      </div>
+
+      <section class="card sources-card">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">AUDIT TRAIL</p>
+            <h2>最近来源</h2>
+          </div>
+        </div>
+        <div id="source-list" class="source-list"></div>
+      </section>
+    </main>
+
+    <dialog id="node-edit-dialog" class="edit-dialog">
+      <form method="dialog" id="node-edit-form">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">MANUAL EDIT</p>
+            <h2>人工修改节点</h2>
+          </div>
+          <button class="text-button" value="cancel" type="submit">关闭</button>
+        </div>
+        <label>节点类型
+          <select id="edit-node-kind">
+            <option>Inspiration</option>
+            <option>Idea</option>
+            <option>Viewpoint</option>
+            <option>Thought</option>
+            <option>Reference</option>
+          </select>
+        </label>
+        <label>标题<input id="edit-node-title" required /></label>
+        <label>摘要<textarea id="edit-node-summary" rows="3"></textarea></label>
+        <label>正文<textarea id="edit-node-content" rows="5"></textarea></label>
+        <label>标签（逗号分隔）<input id="edit-node-tags" /></label>
+        <div id="node-edit-message" class="message"></div>
+        <button class="button primary wide" id="save-node-button" type="button">保存节点修改</button>
+      </form>
+    </dialog>
+
+    <dialog id="relation-edit-dialog" class="edit-dialog">
+      <form method="dialog" id="relation-edit-form">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">MANUAL EDIT</p>
+            <h2>人工修改关系</h2>
+          </div>
+          <button class="text-button" value="cancel" type="submit">关闭</button>
+        </div>
+        <label>关系类型
+          <select id="edit-relation-type">
+            <option>similar</option>
+            <option>complementary</option>
+            <option>tension</option>
+            <option>causal</option>
+            <option>fusible</option>
+            <option>hypernym</option>
+            <option>evolves_to</option>
+            <option>supports</option>
+            <option>contradicts</option>
+            <option>derived_from</option>
+            <option>supersedes</option>
+          </select>
+        </label>
+        <label>置信度<input id="edit-relation-confidence" type="number" min="0" max="1" step="0.01" /></label>
+        <label>关系说明<textarea id="edit-relation-reason" rows="4"></textarea></label>
+        <div id="relation-edit-message" class="message"></div>
+        <div class="button-row">
+          <button class="button primary" id="save-relation-button" type="button">保存关系修改</button>
+          <button class="button secondary" id="delete-relation-button" type="button">删除关系</button>
+        </div>
+      </form>
+    </dialog>
+
+    <footer>
+      <span>WeaveMind PineaCam Demo</span>
+      <span>数据、预处理与核心存储均在设备侧</span>
+    </footer>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

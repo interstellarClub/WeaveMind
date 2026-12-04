@@ -6,10 +6,10 @@ import EventTimeline from "./EventTimeline";
 
 interface Props {
   onOpenGraph: () => void;
-  onOpenGovernance: () => void;
+  onOpenQuality: () => void;
 }
 
-export default function Dashboard({ onOpenGraph, onOpenGovernance }: Props) {
+export default function Dashboard({ onOpenGraph, onOpenQuality }: Props) {
   const overview = useQuery({ queryKey: ["overview"], queryFn: api.overview });
   const pending = useQuery({ queryKey: ["pending"], queryFn: api.pending });
   const data = overview.data;
@@ -20,7 +20,7 @@ export default function Dashboard({ onOpenGraph, onOpenGovernance }: Props) {
         <div>
           <p className="section-kicker">THURSDAY · LOCAL WORKSPACE</p>
           <h1>今天，灵感继续生长。</h1>
-          <p>观察知识网络的变化，处理待审核关系，或从一个节点开始新的探索。</p>
+          <p>观察知识网络的变化，检查自动准入质量，或从一个节点开始新的探索。</p>
         </div>
         <button className="primary-button" onClick={onOpenGraph} type="button">
           打开图谱
@@ -43,17 +43,17 @@ export default function Dashboard({ onOpenGraph, onOpenGovernance }: Props) {
         </article>
         <article className="metric-card">
           <ShieldCheck size={20} />
-          <span>等待审核</span>
+          <span>待处理异常</span>
           <strong>
             {(data?.pending_nodes ?? 0) + (data?.pending_relations ?? 0)}
           </strong>
-          <small>候选节点与关系</small>
+          <small>历史候选或异常状态</small>
         </article>
         <article className="metric-card">
           <Sparkles size={20} />
           <span>工作流</span>
           <strong>V1</strong>
-          <small>治理优先的 AI 协作</small>
+          <small>自动准入与人工修正</small>
         </article>
       </section>
 
@@ -67,17 +67,17 @@ export default function Dashboard({ onOpenGraph, onOpenGovernance }: Props) {
             <Sparkles size={18} />
           </div>
           <p>
-            选中任意节点，查看它的来源、关系和历史。所有 AI 产出先成为候选，
-            再由你和治理规则决定是否进入长期知识。
+            选中任意节点，查看它的来源、指纹、关系评分和主题归属。自动结果通过
+            质量门控后进入长期知识，并允许随时人工修正。
           </p>
           <div className="next-step-list">
             <button onClick={onOpenGraph} type="button">
               <span>01</span>
               选择一个中心节点
             </button>
-            <button onClick={onOpenGovernance} type="button">
+            <button onClick={onOpenQuality} type="button">
               <span>02</span>
-              审核 {pending.data?.relations.length ?? 0} 条候选关系
+              查看 {pending.data?.relations.length ?? 0} 条待处理关系
             </button>
             <button onClick={onOpenGraph} type="button">
               <span>03</span>

@@ -1,11 +1,12 @@
 import {
   Activity,
+  FolderTree,
+  Gauge,
   Inbox,
   LayoutDashboard,
   Library,
   LogOut,
   Network,
-  ShieldCheck,
   Settings2,
   Sparkles,
   SquareKanban,
@@ -19,7 +20,9 @@ export type View =
   | "inbox"
   | "workbench"
   | "tasks"
-  | "governance"
+  | "quality"
+  | "topics"
+  | "growth"
   | "reports"
   | "timeline"
   | "settings";
@@ -30,7 +33,9 @@ const navigation: { id: View; label: string; icon: typeof Network }[] = [
   { id: "inbox", label: "灵感收件箱", icon: Inbox },
   { id: "workbench", label: "AI 工作台", icon: Sparkles },
   { id: "tasks", label: "任务中心", icon: SquareKanban },
-  { id: "governance", label: "知识治理", icon: ShieldCheck },
+  { id: "quality", label: "质量控制", icon: Activity },
+  { id: "topics", label: "主题中心", icon: FolderTree },
+  { id: "growth", label: "自动生长", icon: Gauge },
   { id: "reports", label: "报告中心", icon: Library },
   { id: "timeline", label: "演化时间线", icon: Activity },
   { id: "settings", label: "设置", icon: Settings2 },

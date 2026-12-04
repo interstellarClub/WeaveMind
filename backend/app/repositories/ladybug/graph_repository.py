@@ -284,3 +284,215 @@ class GraphRepository:
             {"owner_id": owner_id},
         )
         return [_relation_from_row(row) for row in rows]
+
+    async def store_fingerprint(
+        self,
+        *,
+        node_id: str,
+        owner_id: str,
+        content_hash: str,
+        simhash64: int,
+        embedding: list[float],
+        embedding_model: str,
+        embedding_dimension: int,
+        fingerprint_version: str,
+        updated_at: datetime,
+    ) -> None:
+        timestamp = updated_at.isoformat()
+        await self.store.write(
+            [
+                (
+                    """CREATE (:NodeFingerprint {
+                        node_id: $node_id,
+                        owner_id: $owner_id,
+                        content_hash: $content_hash,
+                        simhash64: $simhash64,
+                        embedding: $embedding,
+                        embedding_model: $embedding_model,
+                        embedding_dimension: $embedding_dimension,
+                        fingerprint_version: $fingerprint_version,
+                        created_at: CAST($timestamp AS TIMESTAMP),
+                        updated_at: CAST($timestamp AS TIMESTAMP)
+                    })""",
+                    {
+                        "node_id": node_id,
+                        "owner_id": owner_id,
+                        "content_hash": content_hash,
+                        "simhash64": simhash64,
+                        "embedding": embedding,
+                        "embedding_model": embedding_model,
+                        "embedding_dimension": embedding_dimension,
+                        "fingerprint_version": fingerprint_version,
+                        "timestamp": timestamp,
+                    },
+                ),
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id}),
+                             (f:NodeFingerprint {node_id: $node_id, owner_id: $owner_id})
+                    CREATE (n)-[:HasFingerprint {
+                        created_at: CAST($timestamp AS TIMESTAMP)
+                    }]->(f)""",
+                    {"node_id": node_id, "owner_id": owner_id, "timestamp": timestamp},
+                ),
+            ]
+        )
+
+    async def get_fingerprint(self, node_id: str, owner_id: str) -> dict[str, Any] | None:
+        rows = await self.store.read(
+            """MATCH (f:NodeFingerprint {node_id: $node_id, owner_id: $owner_id})
+            RETURN f.content_hash, f.simhash64, f.embedding, f.embedding_model,
+                   f.embedding_dimension, f.fingerprint_version""",
+            {"node_id": node_id, "owner_id": owner_id},
+        )
+        if not rows:
+            return None
+        keys = (
+            "content_hash",
+            "simhash64",
+            "embedding",
+            "embedding_model",
+            "embedding_dimension",
+            "fingerprint_version",
+        )
+        return dict(zip(keys, rows[0], strict=True))
+
+    async def find_node_by_content_hash(
+        self,
+        owner_id: str,
+        content_hash: str,
+    ) -> dict[str, Any] | None:
+        rows = await self.store.read(
+            f"""MATCH (n:KnowledgeNode {{owner_id: $owner_id}})-[:HasFingerprint]->
+                      (f:NodeFingerprint {{content_hash: $content_hash}})
+            RETURN {_NODE_SELECT}
+            LIMIT 1""",
+            {"owner_id": owner_id, "content_hash": content_hash},
+        )
+        return _node_from_row(rows[0]) if rows else None
+
+    async def store_relation_score(
+        self,
+        *,
+        relation_id: str,
+        owner_id: str,
+        scores: dict[str, Any],
+        updated_at: datetime,
+    ) -> None:
+        await self.store.write(
+            [
+                (
+                    """CREATE (:RelationScore {
+                        relation_id: $relation_id,
+                        owner_id: $owner_id,
+                        association_score: $association_score,
+                        confidence: $confidence,
+                        semantic_similarity: $semantic_similarity,
+                        lexical_similarity: $lexical_similarity,
+                        topic_cohesion: $topic_cohesion,
+                        evidence_support: $evidence_support,
+                        graph_support: $graph_support,
+                        model_confidence: $model_confidence,
+                        score_version: $score_version,
+                        updated_at: CAST($updated_at AS TIMESTAMP)
+                    })""",
+                    {
+                        "relation_id": relation_id,
+                        "owner_id": owner_id,
+                        **scores,
+                        "updated_at": updated_at.isoformat(),
+                    },
+                )
+            ]
+        )
+
+    async def get_relation_score(
+        self,
+        relation_id: str,
+        owner_id: str,
+    ) -> dict[str, Any] | None:
+        keys = (
+            "association_score",
+            "confidence",
+            "semantic_similarity",
+            "lexical_similarity",
+            "topic_cohesion",
+            "evidence_support",
+            "graph_support",
+            "model_confidence",
+            "score_version",
+        )
+        rows = await self.store.read(
+            """MATCH (s:RelationScore {relation_id: $relation_id, owner_id: $owner_id})
+            RETURN s.association_score, s.confidence, s.semantic_similarity,
+                   s.lexical_similarity, s.topic_cohesion, s.evidence_support,
+                   s.graph_support, s.model_confidence, s.score_version""",
+            {"relation_id": relation_id, "owner_id": owner_id},
+        )
+        return dict(zip(keys, rows[0], strict=True)) if rows else None
+
+    async def create_topic_membership(
+        self,
+        *,
+        membership_id: str,
+        node_id: str,
+        topic_id: str,
+        owner_id: str,
+        membership_role: str,
+        association_score: float,
+        confidence: float,
+        assigned_by: str,
+        created_at: datetime,
+    ) -> None:
+        timestamp = created_at.isoformat()
+        await self.store.write(
+            [
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id}),
+                             (t:KnowledgeNode {node_id: $topic_id, owner_id: $owner_id})
+                    CREATE (n)-[:TopicMembership {
+                        membership_id: $membership_id,
+                        membership_role: $membership_role,
+                        association_score: $association_score,
+                        confidence: $confidence,
+                        assigned_by: $assigned_by,
+                        manual_override: false,
+                        created_at: CAST($created_at AS TIMESTAMP),
+                        updated_at: CAST($created_at AS TIMESTAMP)
+                    }]->(t)""",
+                    {
+                        "membership_id": membership_id,
+                        "node_id": node_id,
+                        "topic_id": topic_id,
+                        "owner_id": owner_id,
+                        "membership_role": membership_role,
+                        "association_score": association_score,
+                        "confidence": confidence,
+                        "assigned_by": assigned_by,
+                        "created_at": timestamp,
+                    },
+                )
+            ]
+        )
+
+    async def topic_ids_for_node(self, node_id: str, owner_id: str) -> list[str]:
+        rows = await self.store.read(
+            """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                     -[:TopicMembership]->(t:KnowledgeNode)
+            RETURN t.node_id""",
+            {"node_id": node_id, "owner_id": owner_id},
+        )
+        return [str(row[0]) for row in rows]
+
+    async def has_topic_membership(
+        self,
+        node_id: str,
+        topic_id: str,
+        owner_id: str,
+    ) -> bool:
+        rows = await self.store.read(
+            """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                     -[:TopicMembership]->(t:KnowledgeNode {node_id: $topic_id})
+            RETURN count(*)""",
+            {"node_id": node_id, "topic_id": topic_id, "owner_id": owner_id},
+        )
+        return bool(rows and int(rows[0][0]) > 0)

@@ -7,17 +7,25 @@ class NodeType(StrEnum):
     VIEWPOINT = "Viewpoint"
     THOUGHT = "Thought"
     REFERENCE = "Reference"
+    TOPIC_ROOT = "TopicRoot"
 
 
 class NodeStatus(StrEnum):
+    ACTIVE = "active"
     STAGED = "staged"
     QUARANTINED = "quarantined"
     PROMOTED = "promoted"
     REJECTED = "rejected"
+    SUPERSEDED = "superseded"
     ARCHIVED = "archived"
 
 
 NODE_TRANSITIONS: dict[NodeStatus, set[NodeStatus]] = {
+    NodeStatus.ACTIVE: {
+        NodeStatus.ARCHIVED,
+        NodeStatus.SUPERSEDED,
+        NodeStatus.REJECTED,
+    },
     NodeStatus.STAGED: {
         NodeStatus.QUARANTINED,
         NodeStatus.PROMOTED,
@@ -25,7 +33,8 @@ NODE_TRANSITIONS: dict[NodeStatus, set[NodeStatus]] = {
     },
     NodeStatus.QUARANTINED: {NodeStatus.PROMOTED, NodeStatus.REJECTED},
     NodeStatus.PROMOTED: {NodeStatus.ARCHIVED},
-    NodeStatus.ARCHIVED: {NodeStatus.PROMOTED},
+    NodeStatus.SUPERSEDED: set(),
+    NodeStatus.ARCHIVED: {NodeStatus.ACTIVE, NodeStatus.PROMOTED},
     NodeStatus.REJECTED: set(),
 }
 

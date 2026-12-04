@@ -14,7 +14,12 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { api } from "../api/client";
 import GraphCanvas from "../components/GraphCanvas";
-import type { NodeRecord, NodeType, RelationCreatePayload } from "../types";
+import type {
+  NodeRecord,
+  NodeType,
+  RelationCreatePayload,
+  RelationRecord,
+} from "../types";
 import EventTimeline from "./EventTimeline";
 
 const nodeTypes: NodeType[] = [
@@ -23,6 +28,7 @@ const nodeTypes: NodeType[] = [
   "Viewpoint",
   "Thought",
   "Reference",
+  "TopicRoot",
 ];
 
 const relationTypes = [
@@ -257,7 +263,7 @@ function NodeInspector({
   onUpdated,
 }: {
   node: NodeRecord;
-  relations: { relation_id: string; relation_type: string; status: string; version: number }[];
+  relations: RelationRecord[];
   onUpdated: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -341,6 +347,10 @@ function NodeInspector({
         {relations.slice(0, 5).map((relation) => (
           <div key={relation.relation_id}>
             <span>{relation.relation_type}</span>
+            <small>
+              {(relation.association_score ?? 0).toFixed(2)} /{" "}
+              {relation.confidence.toFixed(2)}
+            </small>
             <code>{relation.status}</code>
           </div>
         ))}

@@ -16,6 +16,7 @@ class RelationType(StrEnum):
 
 
 class RelationStatus(StrEnum):
+    ACTIVE = "active"
     STAGED = "staged"
     QUARANTINED = "quarantined"
     PROMOTED = "promoted"
@@ -25,6 +26,11 @@ class RelationStatus(StrEnum):
 
 
 RELATION_TRANSITIONS: dict[RelationStatus, set[RelationStatus]] = {
+    RelationStatus.ACTIVE: {
+        RelationStatus.SUPERSEDED,
+        RelationStatus.ARCHIVED,
+        RelationStatus.REJECTED,
+    },
     RelationStatus.STAGED: {
         RelationStatus.QUARANTINED,
         RelationStatus.PROMOTED,
@@ -36,7 +42,7 @@ RELATION_TRANSITIONS: dict[RelationStatus, set[RelationStatus]] = {
         RelationStatus.ARCHIVED,
     },
     RelationStatus.SUPERSEDED: set(),
-    RelationStatus.ARCHIVED: {RelationStatus.PROMOTED},
+    RelationStatus.ARCHIVED: {RelationStatus.ACTIVE, RelationStatus.PROMOTED},
     RelationStatus.REJECTED: set(),
 }
 

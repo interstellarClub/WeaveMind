@@ -1,0 +1,16 @@
+WeaveMind 松果CAM DEMO
+
+启动：
+  python3 main.py
+
+默认端口：8000
+默认数据目录（root）：/root/weavemind-demo-data
+
+可选环境变量：
+  PINEACAM_DEMO_HOST
+  PINEACAM_DEMO_PORT
+  PINEACAM_DEMO_DATA
+  WEAVEMIND_LLM_BASE_URL
+  WEAVEMIND_LLM_API_KEY
+  WEAVEMIND_LLM_MODEL
+  WEAVEMIND_SYNC_PASSPHRASE

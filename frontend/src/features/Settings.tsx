@@ -10,6 +10,7 @@ export default function Settings() {
     null,
   );
   const status = useQuery({ queryKey: ["qq-status"], queryFn: api.qqStatus });
+  const models = useQuery({ queryKey: ["model-status"], queryFn: api.modelStatus });
   const createCode = useMutation({
     mutationFn: api.createPairingCode,
     onSuccess: setPairing,
@@ -113,6 +114,37 @@ export default function Settings() {
                 <span>Worker 与 Bridge 不读取用户会话 Cookie。</span>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="panel settings-card">
+          <div className="panel-heading">
+            <div>
+              <p className="section-kicker">MODEL ENSEMBLE</p>
+              <h2>多模型交叉验证</h2>
+            </div>
+            <ShieldCheck size={18} />
+          </div>
+          <div className="settings-body policy-list">
+            <div>
+              <strong>{models.data?.model_count ?? "—"} 个模型</strong>
+              <span>
+                {models.data?.cross_validation_enabled
+                  ? "交叉验证已启用"
+                  : "当前仅单模型本地降级"}
+              </span>
+            </div>
+            {(models.data?.models ?? []).map((model) => (
+              <div key={`${model.name}-${model.provider}`}>
+                <span>{model.name}</span>
+                <small>
+                  {model.provider} · {model.has_api_key ? "Key 已配置" : "Key 未配置"}
+                </small>
+              </div>
+            ))}
+            <p className="settings-note">
+              未配置 API Key 时不会调用外部模型，也不会产生外部模型费用。
+            </p>
           </div>
         </section>
       </div>

@@ -1,0 +1,18 @@
+[Unit]
+Description=WeaveMind PineaCam Edge Demo
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/maixapp/apps/weavemind-demo
+ExecStart=/usr/local/bin/python3 main.py
+Environment=PYTHONUNBUFFERED=1
+Environment=PINEACAM_DEMO_HOST=0.0.0.0
+Environment=PINEACAM_DEMO_PORT=8000
+Environment=PINEACAM_DEMO_DATA=/root/weavemind-demo-data
+Environment=LD_LIBRARY_PATH=/usr/local/lib:/usr/lib:/opt/lib:/opt/usr/lib:/soc/lib
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

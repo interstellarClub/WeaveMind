@@ -1,8 +1,10 @@
 export type NodeStatus =
+  | "active"
   | "staged"
   | "quarantined"
   | "promoted"
   | "rejected"
+  | "superseded"
   | "archived";
 
 export type NodeType =
@@ -10,9 +12,11 @@ export type NodeType =
   | "Idea"
   | "Viewpoint"
   | "Thought"
-  | "Reference";
+  | "Reference"
+  | "TopicRoot";
 
 export type RelationStatus =
+  | "active"
   | "staged"
   | "quarantined"
   | "promoted"
@@ -55,6 +59,14 @@ export interface RelationRecord {
   relation_type: string;
   status: RelationStatus;
   confidence: number;
+  association_score?: number;
+  semantic_similarity?: number;
+  lexical_similarity?: number;
+  topic_cohesion?: number;
+  evidence_support?: number;
+  graph_support?: number;
+  model_confidence?: number;
+  score_version?: string;
   activity_weight: number;
   evidence_refs: string[];
   reason: string;
@@ -198,6 +210,61 @@ export interface QQStatus {
     binding_id: string;
     external_user_id: string;
     account_id: string;
+  }>;
+}
+
+export interface TopicResolveResult {
+  topic: NodeRecord;
+  reused: boolean;
+  linked_node_ids: string[];
+}
+
+export interface GrowthPolicy {
+  max_nodes_per_run: number;
+  max_relations_per_run: number;
+  max_autonomous_depth: number;
+  max_user_depth: number;
+  min_association_score: number;
+  min_value_score: number;
+  max_redundancy: number;
+}
+
+export interface GrowthStatus {
+  policy: GrowthPolicy;
+  node_count: number;
+  topic_count: number;
+  relation_count: number;
+  queued_tasks: number;
+}
+
+export interface QualitySummary {
+  overview: GraphOverview;
+  recent_relations: Array<{
+    relation_id: string;
+    relation_type: string;
+    status: string;
+    association_score: number;
+    confidence: number;
+    semantic_similarity: number;
+    evidence_support: number;
+    reason: string;
+  }>;
+  recent_events: Array<{
+    event_id: string;
+    type: string;
+    timestamp: string;
+    payload: Record<string, unknown>;
+  }>;
+}
+
+export interface ModelStatus {
+  provider_mode: string;
+  model_count: number;
+  cross_validation_enabled: boolean;
+  models: Array<{
+    name: string;
+    provider: string;
+    has_api_key: boolean;
   }>;
 }
 

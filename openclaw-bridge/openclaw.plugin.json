@@ -1,9 +1,31 @@
 {
   "id": "weavemind-fastapi-bridge",
   "name": "WeaveMind FastAPI Bridge",
-  "version": "0.1.0",
-  "kind": "channel-adapter",
-  "permissions": ["channel.receive", "channel.send"],
-  "description": "Forwards QQ events to WeaveMind FastAPI without graph or shell access."
+  "version": "0.2.0",
+  "description": "Forwards QQ text turns to WeaveMind FastAPI without graph or shell access.",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "conversationAccess": ["read"]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "baseUrl": {
+        "type": "string",
+        "default": "http://127.0.0.1:8000"
+      },
+      "internalToken": {
+        "type": "string",
+        "default": "development-internal-token"
+      },
+      "workerId": {
+        "type": "string",
+        "default": "openclaw-bridge"
+      }
+    }
+  }
 }
 

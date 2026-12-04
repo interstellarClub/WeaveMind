@@ -9,6 +9,7 @@ const typeColors: Record<string, string> = {
   Viewpoint: "#f1b768",
   Thought: "#b692ff",
   Reference: "#f0789a",
+  TopicRoot: "#f6c85f",
 };
 
 interface Props {

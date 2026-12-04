@@ -6,13 +6,14 @@ import Login from "./components/Login";
 import Sidebar, { type View } from "./components/Sidebar";
 import Dashboard from "./features/Dashboard";
 import EventTimeline from "./features/EventTimeline";
-import Governance from "./features/Governance";
 import GraphWorkspace from "./features/GraphWorkspace";
+import Growth from "./features/Growth";
 import Inbox from "./features/Inbox";
-import Placeholder from "./features/Placeholder";
+import Quality from "./features/Quality";
 import Reports from "./features/Reports";
 import Settings from "./features/Settings";
 import Tasks from "./features/Tasks";
+import Topics from "./features/Topics";
 import Workbench from "./features/Workbench";
 import { useEventStream } from "./hooks/useEventStream";
 
@@ -22,7 +23,9 @@ const validViews: View[] = [
   "inbox",
   "workbench",
   "tasks",
-  "governance",
+  "quality",
+  "topics",
+  "growth",
   "reports",
   "timeline",
   "settings",
@@ -98,12 +101,14 @@ export default function App() {
       <main className="main-content">
         {view === "dashboard" && (
           <Dashboard
-            onOpenGovernance={() => navigate("governance")}
+            onOpenQuality={() => navigate("quality")}
             onOpenGraph={() => navigate("graph")}
           />
         )}
         {view === "graph" && <GraphWorkspace />}
-        {view === "governance" && <Governance />}
+        {view === "quality" && <Quality />}
+        {view === "topics" && <Topics />}
+        {view === "growth" && <Growth />}
         {view === "timeline" && (
           <div className="page">
             <header className="page-header">
