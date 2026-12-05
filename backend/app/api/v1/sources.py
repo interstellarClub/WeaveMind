@@ -3,13 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, File, Form, Header, Query, Request, UploadFile
 
 from app.api.deps import CurrentUser, DatabaseSession, GraphStoreDep, SessionFactoryDep
+from app.core.config import get_settings
 from app.domain.privacy import PrivacyLevel
 from app.schemas.source import (
     IngestionAccepted,
     SourceCreateRequest,
     SourceResponse,
 )
-from app.services.source_service import SourceService, process_pending_source
+from app.services.source_service import (
+    SourceService,
+    enqueue_source_processing,
+    process_pending_source,
+)
 
 router = APIRouter(prefix="/sources", tags=["sources"])
 
@@ -35,13 +40,21 @@ async def submit_text(
         metadata=payload.metadata,
         idempotency_key=idempotency_key,
     )
-    background_tasks.add_task(
-        process_pending_source,
-        source.id,
-        user.id,
-        graph_store,
-        session_factory,
+    run_id = source.latest_run.id if source.latest_run else source.id
+    await enqueue_source_processing(
+        db,
+        user_id=user.id,
+        source_id=source.id,
+        run_id=run_id,
     )
+    if get_settings().source_background_processing_enabled:
+        background_tasks.add_task(
+            process_pending_source,
+            source.id,
+            user.id,
+            graph_store,
+            session_factory,
+        )
     return IngestionAccepted(source=source)
 
 
@@ -68,13 +81,21 @@ async def upload_file(
         privacy_level=privacy_level,
         idempotency_key=idempotency_key,
     )
-    background_tasks.add_task(
-        process_pending_source,
-        source.id,
-        user.id,
-        graph_store,
-        session_factory,
+    run_id = source.latest_run.id if source.latest_run else source.id
+    await enqueue_source_processing(
+        db,
+        user_id=user.id,
+        source_id=source.id,
+        run_id=run_id,
     )
+    if get_settings().source_background_processing_enabled:
+        background_tasks.add_task(
+            process_pending_source,
+            source.id,
+            user.id,
+            graph_store,
+            session_factory,
+        )
     return IngestionAccepted(source=source)
 
 
@@ -111,11 +132,19 @@ async def reprocess_source(
         user,
         request_id=request.state.request_id,
     ).reprocess(source_id)
-    background_tasks.add_task(
-        process_pending_source,
-        source.id,
-        user.id,
-        graph_store,
-        session_factory,
+    run_id = source.latest_run.id if source.latest_run else source.id
+    await enqueue_source_processing(
+        db,
+        user_id=user.id,
+        source_id=source.id,
+        run_id=run_id,
     )
+    if get_settings().source_background_processing_enabled:
+        background_tasks.add_task(
+            process_pending_source,
+            source.id,
+            user.id,
+            graph_store,
+            session_factory,
+        )
     return source

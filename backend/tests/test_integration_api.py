@@ -17,7 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 @pytest.fixture
 async def integration_client(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[AsyncClient]:
+    monkeypatch.setattr(
+        get_settings(),
+        "source_background_processing_enabled",
+        True,
+    )
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'integration.db'}")
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     async with engine.begin() as connection:
@@ -141,6 +147,19 @@ async def test_qq_pairing_ingestion_outbox_and_revoke(
         json={"success": True},
     )
     assert ack.json() == {"ok": True}
+    failed_id = messages[1]["id"]
+    failed = await client.post(
+        f"/internal/v1/outbox/{failed_id}/ack",
+        headers=headers,
+        json={"success": False, "error": "simulated delivery failure"},
+    )
+    assert failed.status_code == 200
+    retry_claim = await client.get(
+        "/internal/v1/outbox/claim",
+        headers=headers,
+        params={"worker_id": "bridge-test-2"},
+    )
+    assert failed_id not in {message["id"] for message in retry_claim.json()}
 
     status = await client.get("/api/v1/integrations/qq/status")
     assert status.json()["bound"] is True
@@ -166,7 +185,10 @@ async def test_qq_media_waits_for_next_text_label(
         headers=headers,
         json=qq_event(
             event_id="qq-media-1",
-            text="",
+            text=(
+                "[Image attachment not analyzed: no image-understanding model  "
+                '[{"media_id":"media-1"}]'
+            ),
             attachments=[
                 {
                     "media_id": "media-1",
@@ -236,12 +258,56 @@ async def test_qq_command_creates_ai_task(
     assert response.json()["node_ids"] == [node["node_id"]]
     assert response.json()["task_id"]
 
+    interpreted = await client.post(
+        "/internal/v1/commands/qq",
+        headers=headers,
+        json={
+            "event_id": "qq-command-natural-1",
+            "account_id": "qq-main",
+            "sender_open_id": "qq-open-user",
+            "conversation_id": "qq-c2c-1",
+            "action": "interpret",
+            "targets": [],
+            "original_text": "::请帮我深入拆解一下关系质量研究",
+        },
+    )
+    assert interpreted.status_code == 200, interpreted.text
+    assert interpreted.json()["accepted"] is True
+    assert interpreted.json()["action"] == "deepen"
+    assert interpreted.json()["node_ids"] == [node["node_id"]]
+
+    topic = (
+        await client.post(
+            "/api/v1/topics/resolve",
+            json={"topic": "机器提醒协作主题", "link_existing": True},
+        )
+    ).json()["topic"]
+    topic_command = await client.post(
+        "/internal/v1/commands/qq",
+        headers=headers,
+        json={
+            "event_id": "qq-command-topic-1",
+            "account_id": "qq-main",
+            "sender_open_id": "qq-open-user",
+            "conversation_id": "qq-c2c-1",
+            "action": "expand",
+            "targets": ["机器提醒协作主题"],
+            "original_text": "::发散 机器提醒协作主题",
+        },
+    )
+    assert topic_command.status_code == 200, topic_command.text
+    assert topic_command.json()["accepted"] is True
+    assert topic_command.json()["node_ids"] == [topic["node_id"]]
+
 
 async def test_commitments_crud(integration_client: AsyncClient) -> None:
     client = integration_client
     created = await client.post(
         "/api/v1/commitments",
-        json={"description": "完成最小验证样本"},
+        json={
+            "description": "完成最小验证样本",
+            "due_at": datetime.now(UTC).isoformat(),
+        },
     )
     assert created.status_code == 201
     commitment_id = created.json()["id"]
@@ -254,3 +320,25 @@ async def test_commitments_crud(integration_client: AsyncClient) -> None:
     assert updated.json()["status"] == "completed"
     listed = await client.get("/api/v1/commitments")
     assert listed.json()[0]["id"] == commitment_id
+    due = await client.get("/api/v1/commitments/due")
+    assert due.status_code == 200, due.text
+    revisited = await client.post(
+        f"/api/v1/commitments/{commitment_id}/revisit",
+        json={"note": "已完成第一轮验证", "status": "in_progress"},
+    )
+    assert revisited.status_code == 200, revisited.text
+    assert revisited.json()["revisit_count"] == 1
+
+
+async def test_qq_group_is_disabled_by_default(integration_client: AsyncClient) -> None:
+    client = integration_client
+    headers = {"X-Internal-Token": get_settings().internal_api_token}
+    event = qq_event(event_id="group-event", text="不应写入个人图谱")
+    event["conversation_type"] = "group"
+    response = await client.post(
+        "/internal/v1/channel-events/qq",
+        headers=headers,
+        json=event,
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "qq_group_not_allowed"

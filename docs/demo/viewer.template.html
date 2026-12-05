@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WeaveMind 演示数据 / Demo Data</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --panel: #ffffff;
+    --ink: #1c2233;
+    --muted: #6b7280;
+    --line: #e3e6ef;
+    --accent: #5b4bd6;
+    --accent-soft: #eeecff;
+    --green: #1f8a70;
+    --amber: #b4690e;
+    --red: #c0392b;
+    --shadow: 0 8px 24px rgba(31, 38, 66, 0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  header {
+    padding: 22px 28px 18px;
+    background: linear-gradient(135deg, #ffffff 0%, #f0eeff 100%);
+    border-bottom: 1px solid var(--line);
+  }
+  .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.4px; }
+  .subtitle { color: var(--muted); margin: 0; }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .badge {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 11px; font-size: 12px; color: var(--muted);
+  }
+  .badge strong { color: var(--ink); }
+  button, input, select { font: inherit; }
+  .lang-btn {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+    padding: 7px 12px; cursor: pointer; color: var(--ink); white-space: nowrap;
+  }
+  .lang-btn:hover { border-color: var(--accent); }
+  nav.tabs {
+    display: flex; gap: 4px; flex-wrap: wrap; padding: 0 28px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  nav.tabs button {
+    border: 0; background: transparent; padding: 12px 15px; cursor: pointer;
+    color: var(--muted); border-bottom: 2px solid transparent;
+  }
+  nav.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  main { padding: 20px 28px 48px; max-width: 1500px; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: var(--shadow); padding: 16px;
+  }
+  .card h2, .card h3 { margin: 0 0 12px; font-size: 16px; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar input[type="search"] {
+    flex: 1; min-width: 200px; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 11px; background: #fff;
+  }
+  .toolbar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .toolbar input[type="range"] { width: 150px; }
+  svg { width: 100%; height: 620px; display: block; background: #fbfbff; border-radius: 10px; }
+  .node circle { cursor: pointer; stroke: #fff; stroke-width: 2; }
+  .node.dim, .edge.dim { opacity: 0.12; }
+  .edge line { cursor: pointer; }
+  .edge text { font-size: 9px; fill: var(--muted); pointer-events: none; }
+  .node text { font-size: 10px; fill: var(--ink); pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+  .detail-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .detail-sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .kv { display: grid; grid-template-columns: 100px 1fr; gap: 6px 10px; font-size: 12px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-word; }
+  .score-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+  .score { background: #f7f7fb; border-radius: 8px; padding: 7px 9px; }
+  .score span { display: block; color: var(--muted); font-size: 11px; }
+  .score b { font-size: 14px; }
+  .bar { height: 4px; border-radius: 3px; background: #e6e6f0; margin-top: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr:hover td { background: #fafaff; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #eef0f6; color: var(--muted); }
+  .pill.succeeded, .pill.ready, .pill.active, .pill.delivered, .pill.clean { background: #e6f6f1; color: var(--green); }
+  .pill.running, .pill.in_progress, .pill.awaiting_label { background: #fff3df; color: var(--amber); }
+  .pill.failed, .pill.rejected { background: #fdecea; color: var(--red); }
+  .pill.queued, .pill.cancelled, .pill.archived, .pill.suppressed { background: #eef0f6; color: var(--muted); }
+  .two-col { display: grid; grid-template-columns: 300px 1fr; gap: 18px; }
+  .list-item { padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
+  .list-item:hover, .list-item.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .list-item h4 { margin: 0 0 4px; font-size: 13px; }
+  .list-item p { margin: 0; color: var(--muted); font-size: 11px; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #fafaff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; max-height: 660px; overflow: auto; font-size: 12px; }
+  .timeline { position: relative; padding-left: 22px; }
+  .timeline::before { content: ""; position: absolute; left: 6px; top: 4px; bottom: 4px; width: 2px; background: var(--line); }
+  .event { position: relative; padding: 7px 0 7px 10px; font-size: 13px; }
+  .event::before { content: ""; position: absolute; left: -20px; top: 14px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .event.current { background: var(--accent-soft); border-radius: 8px; }
+  .event time { color: var(--muted); font-size: 11px; margin-right: 8px; }
+  .chat { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+  .bubble { max-width: 78%; padding: 10px 13px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+  .bubble.inbound { align-self: flex-start; }
+  .bubble.outbound { align-self: flex-end; background: var(--accent-soft); border-color: #d9d3ff; }
+  .bubble small { display: block; color: var(--muted); margin-bottom: 4px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .metric { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .metric b { display: block; font-size: 22px; color: var(--accent); }
+  .metric span { color: var(--muted); font-size: 12px; }
+  .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  @media (max-width: 1000px) {
+    .grid, .two-col { grid-template-columns: 1fr; }
+    svg { height: 480px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-row">
+    <div>
+      <h1 data-zh="WeaveMind 演示数据总览" data-en="WeaveMind Demo Data Overview">WeaveMind 演示数据总览</h1>
+      <p class="subtitle" data-zh="个人知识管理：主动发现矛盾与融合机会 · 无需后端即可浏览" data-en="Personal knowledge management: surfacing contradictions and fusion opportunities · no backend required">个人知识管理：主动发现矛盾与融合机会 · 无需后端即可浏览</p>
+    </div>
+    <button class="lang-btn" id="langBtn" type="button">EN / English</button>
+  </div>
+  <div class="badge-row" id="badgeRow"></div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-tab="graph" class="active" data-zh="图谱" data-en="Graph">图谱</button>
+  <button type="button" data-tab="tasks" data-zh="任务中心" data-en="Tasks">任务中心</button>
+  <button type="button" data-tab="reports" data-zh="报告中心" data-en="Reports">报告中心</button>
+  <button type="button" data-tab="events" data-zh="演化时间线" data-en="Timeline">演化时间线</button>
+  <button type="button" data-tab="governance" data-zh="质量与生长" data-en="Quality & Growth">质量与生长</button>
+  <button type="button" data-tab="qq" data-zh="QQ 双端" data-en="QQ Entry">QQ 双端</button>
+</nav>
+
+<main>
+  <section class="panel active" id="panel-graph">
+    <div class="grid">
+      <div class="card">
+        <div class="toolbar">
+          <input type="search" id="search" data-ph-zh="搜索节点、标签、来源…" data-ph-en="Search nodes, tags, sources…" placeholder="搜索节点、标签、来源…" />
+          <label><span data-zh="演化回放" data-en="Replay">演化回放</span><input type="range" id="replay" min="0" max="17" value="17" /></label>
+          <span class="pill" id="replayLabel"></span>
+        </div>
+        <svg id="graph" viewBox="0 0 900 620" role="img" aria-label="demo knowledge graph"></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="card" id="detail">
+        <h2 data-zh="详情面板" data-en="Detail panel">详情面板</h2>
+        <p class="detail-sub" data-zh="点击画布中的节点或关系查看完整字段。" data-en="Click a node or relation on the canvas to inspect all fields.">点击画布中的节点或关系查看完整字段。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-tasks"><div id="tasksContent"></div></section>
+  <section class="panel" id="panel-reports">
+    <div class="two-col">
+      <div class="card"><h2 data-zh="报告列表" data-en="Reports">报告列表</h2><div id="reportList"></div></div>
+      <div class="card"><h2 data-zh="报告内容" data-en="Report content">报告内容</h2><pre id="reportBody"></pre></div>
+    </div>
+  </section>
+  <section class="panel" id="panel-events">
+    <div class="two-col">
+      <div class="card">
+        <div class="toolbar">
+          <button class="lang-btn" id="playBtn" type="button" data-zh="▶ 播放回放" data-en="▶ Play replay">▶ 播放回放</button>
+          <span class="pill" id="eventCount"></span>
+        </div>
+        <div class="timeline" id="eventList"></div>
+      </div>
+      <div class="card"><h2 data-zh="回放说明" data-en="About replay">回放说明</h2><p id="replayNote"></p></div>
+    </div>
+  </section>
+  <section class="panel" id="panel-governance"><div id="governanceContent"></div></section>
+  <section class="panel" id="panel-qq"><div id="qqContent"></div></section>
+</main>
+
+<script>
+const DATA = __DEMO_DATA__;
+const state = { lang: "zh", tab: "graph", query: "", selected: null, replayIndex: DATA.events.length, eventIndex: DATA.events.length };
+const byId = new Map(DATA.nodes.map(n => [n.node_id, n]));
+const typeColor = { Inspiration: "#5b4bd6", Idea: "#2f9e8f", Viewpoint: "#d9873b", Thought: "#3b82c4", Reference: "#8a7f74", TopicRoot: "#c04f8a" };
+const scoreLabels = {
+  association_score: ["关联度", "Association"], confidence: ["置信度", "Confidence"],
+  semantic_similarity: ["语义相似", "Semantic"], lexical_similarity: ["词法相似", "Lexical"],
+  topic_cohesion: ["主题一致", "Topic cohesion"], evidence_support: ["证据支持", "Evidence"],
+  graph_support: ["图结构", "Graph support"], model_confidence: ["模型置信", "Model confidence"],
+  contradiction_penalty: ["矛盾惩罚", "Contradiction penalty"]
+};
+const $ = sel => document.querySelector(sel);
+const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const L = (zh, en) => state.lang === "zh" ? zh : en;
+const nameOf = node => node ? (state.lang === "en" && node.title_en ? node.title_en : node.title) : "—";
+const timeOf = value => value ? new Date(value).toLocaleString(state.lang === "zh" ? "zh-CN" : "en-US", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+
+function applyLang() {
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-zh]").forEach(el => { el.textContent = L(el.dataset.zh, el.dataset.en); });
+  document.querySelectorAll("[data-ph-zh]").forEach(el => { el.placeholder = L(el.dataset.phZh, el.dataset.phEn); });
+  $("#langBtn").textContent = state.lang === "zh" ? "EN / English" : "中文 / Chinese";
+  renderAll();
+}
+
+function renderBadges() {
+  const c = DATA.meta.counts;
+  const items = [
+    [c.nodes, "节点 / Nodes"], [c.relations, "关系 / Relations"], [c.topics, "主题 / Topics"],
+    [c.tasks, "任务 / Tasks"], [c.reports, "报告 / Reports"], [c.events, "事件 / Events"]
+  ];
+  $("#badgeRow").innerHTML = items.map(([value, label]) => `<span class="badge"><strong>${value}</strong> ${label}</span>`).join("");
+}
+
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+  return el;
+}
+
+function visibleData() {
+  if (state.replayIndex >= DATA.events.length) {
+    return { nodes: DATA.nodes, relations: DATA.relations };
+  }
+  const cutoff = new Date(DATA.events[state.replayIndex].timestamp).getTime();
+  return {
+    nodes: DATA.nodes.filter(n => new Date(n.created_at).getTime() <= cutoff),
+    relations: DATA.relations.filter(r => new Date(r.created_at).getTime() <= cutoff)
+  };
+}
+
+function renderGraph() {
+  const svg = $("#graph");
+  svg.innerHTML = "";
+  const defs = svgEl("defs");
+  const marker = svgEl("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto-start-reverse" });
+  marker.appendChild(svgEl("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: "#aab0c4" }));
+  defs.appendChild(marker);
+  svg.appendChild(defs);
+
+  const view = visibleData();
+  const query = state.query.trim().toLowerCase();
+  const matched = new Set(view.nodes.filter(n => !query || [n.title, n.title_en, n.content_summary, ...n.entity_tags].join(" ").toLowerCase().includes(query)).map(n => n.node_id));
+
+  const coords = new Map(view.nodes.map(n => [n.node_id, { x: 450 + n.layout_x * 0.72, y: 310 + n.layout_y * 0.72 }]));
+  const edgeGroup = svgEl("g"), nodeGroup = svgEl("g");
+
+  view.relations.forEach(rel => {
+    const a = coords.get(rel.source_node_id), b = coords.get(rel.target_node_id);
+    if (!a || !b) return;
+    const g = svgEl("g", { class: "edge" + (query && !(matched.has(rel.source_node_id) && matched.has(rel.target_node_id)) ? " dim" : "") });
+    const line = svgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: rel.status === "archived" ? "#d3d6e0" : "#aab0c4", "stroke-width": 1 + rel.association_score * 2, "stroke-dasharray": rel.status === "archived" ? "5 4" : "none", "marker-end": "url(#arrow)" });
+    line.dataset.relationId = rel.relation_id;
+    line.addEventListener("click", () => selectRelation(rel));
+    g.appendChild(line);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const text = svgEl("text", { x: mx + 4, y: my - 4 });
+    text.textContent = rel.relation_type;
+    g.appendChild(text);
+    edgeGroup.appendChild(g);
+  });
+
+  view.nodes.forEach(node => {
+    const pos = coords.get(node.node_id);
+    const g = svgEl("g", { class: "node" + (query && !matched.has(node.node_id) ? " dim" : "") });
+    const r = node.type === "TopicRoot" ? 20 : 12;
+    const circle = svgEl("circle", { cx: pos.x, cy: pos.y, r, fill: typeColor[node.type] || "#777", "stroke-dasharray": node.type === "TopicRoot" ? "4 3" : "none" });
+    circle.addEventListener("click", () => selectNode(node));
+    g.appendChild(circle);
+    const label = svgEl("text", { x: pos.x, y: pos.y + r + 13, "text-anchor": "middle" });
+    label.textContent = nameOf(node).slice(0, 14);
+    g.appendChild(label);
+    nodeGroup.appendChild(g);
+  });
+
+  svg.appendChild(edgeGroup);
+  svg.appendChild(nodeGroup);
+  $("#legend").innerHTML = Object.entries(typeColor).map(([type, color]) => `<span><i class="dot" style="background:${color}"></i>${type}</span>`).join("") +
+    `<span>${L("虚线边 = 已归档关系", "Dashed edge = archived relation")}</span>`;
+  $("#replayLabel").textContent = state.replayIndex >= DATA.events.length
+    ? L("当前：全图", "Current: full graph")
+    : `${L("回放至", "Replay at")} #${state.replayIndex} · ${view.nodes.length} ${L("节点", "nodes")}`;
+}
+
+function kv(pairs) {
+  return `<dl class="kv">${pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+}
+
+function selectNode(node) {
+  state.selected = { kind: "node", id: node.node_id };
+  const detail = $("#detail");
+  const scores = { quality_score: node.quality_score, value_score: node.value_score, novelty_score: node.novelty_score, topic_fit_score: node.topic_fit_score };
+  detail.innerHTML = `<div class="detail-title">${esc(nameOf(node))}</div>
+    <div class="detail-sub">${esc(node.node_id)}</div>
+    ${kv([
+      [L("类型", "Type"), node.type],
+      [L("状态", "Status"), node.status],
+      [L("隐私", "Privacy"), node.privacy_level],
+      [L("来源", "Origin"), node.origin],
+      [L("摘要", "Summary"), state.lang === "en" ? node.content_summary : node.content_summary],
+      [L("指纹", "Fingerprint"), (node.content_hash || "").slice(0, 16) + "…"],
+      [L("SimHash", "SimHash"), node.simhash64],
+      [L("版本", "Version"), node.version]
+    ])}
+    <h3 style="margin-top:14px">${L("质量指标", "Quality metrics")}</h3>
+    <div class="score-grid">${Object.entries(scores).map(([key, value]) => `<div class="score"><span>${esc(key)}</span><b>${Number(value).toFixed(2)}</b><div class="bar"><i style="width:${value * 100}%"></i></div></div>`).join("")}</div>`;
+}
+
+function selectRelation(rel) {
+  state.selected = { kind: "relation", id: rel.relation_id };
+  const source = byId.get(rel.source_node_id), target = byId.get(rel.target_node_id);
+  const detail = $("#detail");
+  detail.innerHTML = `<div class="detail-title">${esc(rel.relation_type)} <span class="pill ${rel.status}">${esc(rel.status)}</span></div>
+    <div class="detail-sub">${esc(nameOf(source))} → ${esc(nameOf(target))}</div>
+    ${kv([[L("理由", "Reason"), state.lang === "en" ? rel.reason_en : rel.reason], [L("分数版本", "Score version"), rel.score_version], [L("校准版本", "Calibration"), rel.calibration_version]])}
+    <div class="score-grid">${Object.entries(scoreLabels).filter(([key]) => rel[key] !== undefined).map(([key, label]) => `<div class="score"><span>${L(label[0], label[1])}</span><b>${Number(rel[key]).toFixed(3)}</b><div class="bar"><i style="width:${rel[key] * 100}%"></i></div></div>`).join("")}</div>`;
+}
+
+function renderTasks() {
+  $("#tasksContent").innerHTML = `<div class="card"><h2>${L("任务中心 / 持久化 DAG", "Task center / durable DAG")}</h2>
+    <table><thead><tr><th>${L("任务", "Task")}</th><th>${L("类型", "Type")}</th><th>${L("状态", "Status")}</th><th>${L("步骤", "Steps")}</th><th>${L("创建于", "Created")}</th><th>${L("指令", "Instruction")}</th></tr></thead><tbody>
+    ${DATA.tasks.map(task => `<tr><td><code>${esc(task.id)}</code></td><td>${esc(task.type)}</td><td><span class="pill ${task.status}">${esc(task.status)}</span></td><td>${task.steps.map(s => `<span class="pill ${s.status}">${esc(s.agent_role)}</span>`).join(" ")}</td><td>${timeOf(task.created_at)}</td><td>${esc(state.lang === "en" ? task.payload_json.input_text_en : task.payload_json.input_text)}</td></tr>`).join("")}
+    </tbody></table><p class="note">${L("失败任务保留错误码与重试次数；取消任务不会删除已执行步骤。", "Failed tasks keep error codes and retry counts; cancelling preserves executed steps.")}</p></div>`;
+}
+
+let selectedReport = DATA.reports[0].id;
+function renderReports() {
+  $("#reportList").innerHTML = DATA.reports.map(report => `<div class="list-item ${report.id === selectedReport ? "selected" : ""}" data-report="${report.id}"><h4>${esc(report.title)}</h4><p>${esc(report.id)} · ${esc(report.format)} · ${timeOf(report.created_at)}</p></div>`).join("");
+  document.querySelectorAll("[data-report]").forEach(el => el.addEventListener("click", () => { selectedReport = el.dataset.report; renderReports(); }));
+  const report = DATA.reports.find(r => r.id === selectedReport) || DATA.reports[0];
+  $("#reportBody").textContent = report.content + (report.citations.length ? "\n\nCitations:\n" + report.citations.map(c => `- ${c.citation_key} ${c.quote_ref} (${c.source_id})`).join("\n") : "");
+}
+
+function renderEvents() {
+  $("#eventCount").textContent = `${DATA.events.length} ${L("条持久化事件", "persisted events")}`;
+  $("#eventList").innerHTML = DATA.events.map((event, index) => `<div class="event ${index === state.eventIndex ? "current" : ""}"><time>#${event.sequence} ${timeOf(event.timestamp)}</time><span class="pill">${esc(event.type)}</span> ${esc(event.payload.summary)}</div>`).join("");
+  $("#replayNote").textContent = L(
+    "这里的每条记录都来自后端持久化事件。图谱页的“演化回放”使用同一批事件按帧增量更新画布，而不是播放预设动画。",
+    "Every entry here comes from a persisted backend event. The graph page replay uses the same events to patch the canvas frame by frame instead of playing a scripted animation."
+  );
+}
+
+function renderGovernance() {
+  const c = DATA.meta.counts;
+  $("#governanceContent").innerHTML = `
+    <div class="cards" style="margin-bottom:18px">
+      <div class="metric"><b>${c.nodes}</b><span>${L("知识节点", "Knowledge nodes")}</span></div>
+      <div class="metric"><b>${c.relations - 1}</b><span>${L("正式关系", "Active relations")}</span></div>
+      <div class="metric"><b>${c.growth_suppressions}</b><span>${L("被抑制候选", "Suppressed candidates")}</span></div>
+      <div class="metric"><b>0.86</b><span>${L("模型一致率（最高）", "Best model agreement")}</span></div>
+    </div>
+    <div class="two-col">
+      <div class="card"><h2>${L("被抑制候选", "Suppressed candidates")}</h2>
+        ${DATA.growth_suppressions.map(s => `<div class="list-item"><h4>${esc(s.title)}</h4><p><span class="pill suppressed">${esc(s.reason)}</span> ${esc(state.lang === "zh" ? s.reason_zh : s.reason)}</p><p>${L("关联度", "Association")} ${s.association_score} · ${L("价值", "Value")} ${s.value_score} · ${L("矛盾惩罚", "Penalty")} ${s.contradiction_penalty}</p></div>`).join("")}
+      </div>
+      <div class="card"><h2>${L("生长边界与模型审计", "Growth boundaries & model audit")}</h2>
+        <table><tbody>${Object.entries(DATA.growth_policy).map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</tbody></table>
+        <h3 style="margin-top:16px">${L("模型调用", "Model invocations")}</h3>
+        <table><thead><tr><th>${L("用途", "Purpose")}</th><th>${L("模型", "Models")}</th><th>${L("一致率", "Agreement")}</th><th>${L("耗时", "Latency")}</th></tr></thead><tbody>
+        ${DATA.model_invocations.map(m => `<tr><td>${esc(m.purpose)}</td><td>${esc(m.models.join(", "))}</td><td>${m.agreement ?? "—"}</td><td>${m.latency_ms} ms</td></tr>`).join("")}
+        </tbody></table>
+      </div>
+    </div>`;
+}
+
+function renderQQ() {
+  $("#qqContent").innerHTML = `<div class="card"><h2>${L("QQ 输入与 Outbox 回传", "QQ capture & Outbox delivery")}</h2>
+    <div class="chat">${DATA.qq_messages.map(msg => `<div class="bubble ${msg.direction}"><small>${timeOf(msg.timestamp)} · ${esc(msg.status)}${msg.media_type ? " · " + esc(msg.media_type) : ""}</small>${esc(msg.text || `[${msg.media_type}]`)}${msg.note_zh ? `<div class="note">${esc(state.lang === "zh" ? msg.note_zh : (msg.note_en || msg.note_zh))}</div>` : ""}</div>`).join("")}</div>
+    <p class="note">${L("媒体先到时状态为 awaiting_label；长任务通过 Outbox 回传摘要与签名链接，失败可重试而不重算 AI 任务。", "Media-first messages stay in awaiting_label. Long tasks return summaries and signed links through the Outbox; failed delivery can be retried without rerunning the AI task.")}</p></div>`;
+}
+
+function renderAll() {
+  renderBadges();
+  renderGraph();
+  renderTasks();
+  renderReports();
+  renderEvents();
+  renderGovernance();
+  renderQQ();
+}
+
+$("#langBtn").addEventListener("click", () => { state.lang = state.lang === "zh" ? "en" : "zh"; applyLang(); });
+$("#tabs").addEventListener("click", event => {
+  const button = event.target.closest("button[data-tab]");
+  if (!button) return;
+  state.tab = button.dataset.tab;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b === button));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel-" + state.tab));
+});
+$("#search").addEventListener("input", event => { state.query = event.target.value; renderGraph(); });
+$("#replay").addEventListener("input", event => { state.replayIndex = Number(event.target.value); renderGraph(); });
+$("#playBtn").addEventListener("click", () => {
+  if (state.eventIndex >= DATA.events.length) state.eventIndex = 0;
+  const timer = setInterval(() => {
+    state.eventIndex += 1;
+    renderEvents();
+    if (state.eventIndex >= DATA.events.length) { clearInterval(timer); $("#playBtn").textContent = L("▶ 播放回放", "▶ Play replay"); }
+    else $("#playBtn").textContent = L("⏸ 播放中", "⏸ Playing");
+  }, 650);
+});
+
+$("#replay").max = String(DATA.events.length);
+$("#replay").value = String(DATA.events.length);
+renderBadges();
+applyLang();
+</script>
+</body>
+</html>

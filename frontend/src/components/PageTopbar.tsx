@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import type { User } from "../types";
+import { LanguageToggle, useI18n } from "../lib/i18n";
 import type { View } from "./Sidebar";
 
 const navigation: Array<{
@@ -37,13 +38,14 @@ export default function PageTopbar({
   onNavigate: (view: View) => void;
   onLogout: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <header className="page-topbar">
       <button className="page-topbar-brand" onClick={() => onNavigate("graph")} type="button">
         <Network size={17} />
         <span>WeaveMind</span>
       </button>
-      <nav aria-label="主导航">
+      <nav aria-label={t("主导航")}>
         {navigation.map(({ id, label, icon: Icon }) => (
           <button
             className={view === id ? "active" : ""}
@@ -52,14 +54,15 @@ export default function PageTopbar({
             type="button"
           >
             <Icon size={14} />
-            {label}
+            {t(label)}
           </button>
         ))}
       </nav>
       <div className="page-topbar-account">
+        <LanguageToggle compact />
         <span className={connected ? "connection-dot live" : "connection-dot"} />
         <span>{user.display_name}</span>
-        <button aria-label="退出登录" onClick={onLogout} type="button">
+        <button aria-label={t("退出登录")} onClick={onLogout} type="button">
           <LogOut size={15} />
         </button>
       </div>

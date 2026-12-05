@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,15 +11,30 @@ from app.core.ids import new_id
 from app.domain.nodes import NodeStatus, NodeType
 from app.domain.privacy import PrivacyLevel
 from app.repositories.sql.models import AppSetting
-from app.schemas.graph import NodeCreate, NodeResponse
-from app.schemas.topic import TopicResolveResponse
+from app.schemas.graph import NodeCreate, NodeResponse, NodeUpdate
+from app.schemas.topic import (
+    NodeTopicAssignment,
+    TopicDetailResponse,
+    TopicMemberResponse,
+    TopicMergeRequest,
+    TopicResolveResponse,
+    TopicUpdateRequest,
+)
 from app.services.embedding_service import cosine_similarity, embed_text
 from app.services.event_service import EventService
 from app.services.graph_service import GraphService
+from app.services.model_audit_service import record_model_invocations
 
 TOPIC_MATCH_THRESHOLD = 0.82
 TOPIC_LINK_THRESHOLD = 0.22
 MAX_TOPICS_PER_NODE = 3
+AI_AUTO_TOPIC_CONFIDENCE = 0.72
+
+
+@dataclass(frozen=True)
+class TopicProposal:
+    name: str
+    confidence: float
 
 
 class TopicService:
@@ -36,12 +52,14 @@ class TopicService:
         )
         topics = await self._induce_topics(node)
         induced: list[NodeResponse] = []
-        for topic in topics[:MAX_TOPICS_PER_NODE]:
+        for proposal in topics[:MAX_TOPICS_PER_NODE]:
             resolved = await self.resolve(
-                topic=topic,
+                topic=proposal.name,
                 description=f"AI 根据节点“{node.title}”的完整内容归纳出的主题。",
                 link_existing=True,
                 max_links=10,
+                induction_source="ai",
+                confidence=proposal.confidence,
             )
             root = resolved.topic
             induced.append(root)
@@ -75,7 +93,7 @@ class TopicService:
                 continue
             try:
                 root = await self.graph.get_node(topic_id)
-                if root.status == NodeStatus.ACTIVE:
+                if root.status not in {NodeStatus.ARCHIVED, NodeStatus.REJECTED}:
                     await self.graph.archive_node(topic_id, root.version)
             except Exception:
                 continue
@@ -124,7 +142,7 @@ class TopicService:
             changed += 1
         return changed
 
-    async def _induce_topics(self, node: NodeResponse) -> list[str]:
+    async def _induce_topics(self, node: NodeResponse) -> list[TopicProposal]:
         roots = [
             candidate
             for candidate in await self.graph.list_nodes(limit=300)
@@ -160,18 +178,27 @@ class TopicService:
                 payload=payload,
                 privacy_level=PrivacyLevel(node.privacy_level),
             )
+        await record_model_invocations(
+            self.graph.db,
+            user_id=self.graph.user.id,
+            task_id=None,
+            purpose="TopicInducer",
+            privacy_level=node.privacy_level.value,
+            output=result,
+            prompt_version="topic-prompt-v2",
+        )
         candidates = _extract_topic_candidates(result)
-        deduped: list[str] = []
+        deduped: list[TopicProposal] = []
         for candidate in candidates:
-            normalized = _normalize_topic(candidate)
+            normalized = _normalize_topic(candidate.name)
             if not normalized:
                 continue
             if any(
-                cosine_similarity(embed_text(normalized), embed_text(existing)) >= 0.88
+                cosine_similarity(embed_text(normalized), embed_text(existing.name)) >= 0.88
                 for existing in deduped
             ):
                 continue
-            deduped.append(normalized)
+            deduped.append(TopicProposal(normalized, candidate.confidence))
         return deduped[:MAX_TOPICS_PER_NODE]
 
     async def resolve(
@@ -181,8 +208,11 @@ class TopicService:
         description: str = "",
         link_existing: bool = True,
         max_links: int = 10,
+        induction_source: str = "user",
+        confidence: float = 1.0,
     ) -> TopicResolveResponse:
         normalized = topic.strip()
+        normalized_key = _normalize_topic_key(normalized)
         candidates = [
             node
             for node in await self.graph.list_nodes(limit=300)
@@ -195,7 +225,11 @@ class TopicService:
                 (
                     max(
                         cosine_similarity(topic_vector, embed_text(candidate.title)),
-                        1.0 if candidate.title.casefold() == normalized.casefold() else 0.0,
+                        1.0
+                        if candidate.topic_key == normalized_key
+                        or normalized_key
+                        in {_normalize_topic_key(alias) for alias in candidate.topic_aliases}
+                        else 0.0,
                         0.9
                         if (
                             len(normalized) >= 2
@@ -217,7 +251,19 @@ class TopicService:
         reused = bool(ranked and ranked[0][0] >= TOPIC_MATCH_THRESHOLD)
         if reused:
             root = ranked[0][1]
+            if root.status in {NodeStatus.STAGED, NodeStatus.QUARANTINED}:
+                root = await self.graph.decide_node(
+                    root.node_id,
+                    decision="confirm",
+                    expected_version=root.version,
+                    reason=f"{induction_source} 再次提出主题，达到复用支持条件",
+                )
         else:
+            status = (
+                NodeStatus.ACTIVE
+                if induction_source != "ai" or confidence >= AI_AUTO_TOPIC_CONFIDENCE
+                else NodeStatus.STAGED
+            )
             root = await self.graph.create_node(
                 NodeCreate(
                     type=NodeType.TOPIC_ROOT,
@@ -225,7 +271,13 @@ class TopicService:
                     content=description or f"主题：{normalized}",
                     content_summary=(description or f"主题：{normalized}")[:280],
                     entity_tags=[normalized],
-                    status=NodeStatus.ACTIVE,
+                    status=status,
+                    origin="ai" if induction_source == "ai" else "user",
+                    topic_key=normalized_key,
+                    topic_aliases=[normalized],
+                    topic_stability=confidence,
+                    induction_source=induction_source,
+                    quality_score=confidence,
                 )
             )
 
@@ -282,6 +334,23 @@ class TopicService:
                     created_at=datetime.now(UTC),
                 )
                 linked.append(node.node_id)
+        member_count = await self.graph.repository.count_topic_root_members(
+            root.node_id,
+            self.graph.user.id,
+        )
+        if root.member_count != member_count:
+            root = await self.graph.update_node(
+                root.node_id,
+                NodeUpdate(
+                    member_count=member_count,
+                    topic_aliases=list(
+                        dict.fromkeys([*root.topic_aliases, normalized])
+                    ),
+                    topic_stability=max(root.topic_stability, confidence),
+                    expected_version=root.version,
+                    change_reason="刷新主题成员统计",
+                ),
+            )
         return TopicResolveResponse(topic=root, reused=reused, linked_node_ids=linked)
 
     async def _ensure_membership(
@@ -333,6 +402,176 @@ class TopicService:
             row.value_json = state
         await self.graph.db.commit()
 
+    async def detail(self, topic_id: str) -> TopicDetailResponse:
+        topic = await self.graph.get_node(topic_id)
+        if topic.type != NodeType.TOPIC_ROOT:
+            from app.core.errors import AppError
+
+            raise AppError(400, "not_topic_root", "指定节点不是主题根节点")
+        members = await self.graph.repository.topic_members(
+            topic_id,
+            self.graph.user.id,
+        )
+        return TopicDetailResponse(
+            topic=topic,
+            members=[
+                TopicMemberResponse(
+                    node=NodeResponse.model_validate(item["node"]),
+                    membership_role=item["membership_role"],
+                    association_score=item["association_score"],
+                    confidence=item["confidence"],
+                    assigned_by=item["assigned_by"],
+                )
+                for item in members
+            ],
+        )
+
+    async def update_topic(
+        self,
+        topic_id: str,
+        payload: TopicUpdateRequest,
+    ) -> NodeResponse:
+        current = await self.graph.get_node(topic_id)
+        if current.type != NodeType.TOPIC_ROOT:
+            from app.core.errors import AppError
+
+            raise AppError(400, "not_topic_root", "指定节点不是主题根节点")
+        aliases = (
+            list(dict.fromkeys([*current.topic_aliases, *payload.aliases]))
+            if payload.aliases is not None
+            else current.topic_aliases
+        )
+        return await self.graph.update_node(
+            topic_id,
+            NodeUpdate(
+                title=payload.title,
+                content=payload.description,
+                topic_key=(
+                    _normalize_topic_key(payload.title)
+                    if payload.title is not None
+                    else current.topic_key
+                ),
+                topic_aliases=aliases,
+                quality_score=payload.quality_score,
+                manual_override=True,
+                expected_version=payload.expected_version,
+                change_reason=payload.reason,
+            ),
+        )
+
+    async def merge_topics(self, payload: TopicMergeRequest) -> TopicDetailResponse:
+        from app.core.errors import AppError
+
+        if payload.source_topic_id == payload.target_topic_id:
+            raise AppError(400, "invalid_merge", "不能将主题合并到自身")
+        source = await self.graph.get_node(payload.source_topic_id)
+        target = await self.graph.get_node(payload.target_topic_id)
+        if NodeType.TOPIC_ROOT not in {source.type, target.type}:
+            raise AppError(400, "not_topic_root", "合并双方必须都是主题根节点")
+        await self.graph.repository.merge_topic_memberships(
+            source_topic_id=source.node_id,
+            target_topic_id=target.node_id,
+            owner_id=self.graph.user.id,
+            updated_at=datetime.now(UTC),
+        )
+        await self.graph.archive_node(source.node_id, source.version)
+        target_members = await self.graph.repository.count_topic_root_members(
+            target.node_id,
+            self.graph.user.id,
+        )
+        latest_target = await self.graph.get_node(target.node_id)
+        await self.graph.update_node(
+            target.node_id,
+            NodeUpdate(
+                member_count=target_members,
+                topic_aliases=list(
+                    dict.fromkeys(
+                        [
+                            *latest_target.topic_aliases,
+                            source.title,
+                            *source.topic_aliases,
+                        ]
+                    )
+                ),
+                expected_version=latest_target.version,
+                change_reason=payload.reason,
+            ),
+        )
+        return await self.detail(target.node_id)
+
+    async def assign_topics(
+        self,
+        node_id: str,
+        payload: NodeTopicAssignment,
+    ) -> NodeResponse:
+        from app.core.errors import AppError
+
+        if len(set(payload.topic_ids)) > MAX_TOPICS_PER_NODE:
+            raise AppError(409, "too_many_topics", "一个节点最多关联三个主题")
+        current = await self.graph.get_node(node_id)
+        if current.version != payload.expected_version:
+            raise AppError(
+                409,
+                "version_conflict",
+                "节点已被其他操作修改，请刷新后重试",
+                {"current_version": current.version},
+            )
+        affected = await self.graph.repository.topic_ids_for_node(
+            node_id,
+            self.graph.user.id,
+        )
+        memberships: list[dict[str, Any]] = []
+        now = datetime.now(UTC).isoformat()
+        for index, topic_id in enumerate(dict.fromkeys(payload.topic_ids)):
+            topic = await self.graph.get_node(topic_id)
+            if topic.type != NodeType.TOPIC_ROOT:
+                raise AppError(400, "not_topic_root", "只能将节点连接到主题根节点")
+            memberships.append(
+                {
+                    "membership_id": new_id("topicmember"),
+                    "topic_id": topic_id,
+                    "membership_role": "primary" if index == 0 else "secondary",
+                    "association_score": 1.0,
+                    "confidence": 1.0,
+                    "assigned_by": self.graph.user.id,
+                    "created_at": now,
+                }
+            )
+            affected.append(topic_id)
+        await self.graph.repository.replace_node_topics(
+            node_id=node_id,
+            owner_id=self.graph.user.id,
+            memberships=memberships,
+        )
+        updated = await self.graph.update_node(
+            node_id,
+            NodeUpdate(
+                manual_override=True,
+                expected_version=payload.expected_version,
+                change_reason=payload.reason,
+            ),
+        )
+        for topic_id in set(affected):
+            await self._refresh_member_count(topic_id)
+        return updated
+
+    async def _refresh_member_count(self, topic_id: str) -> None:
+        topic = await self.graph.get_node(topic_id)
+        count = await self.graph.repository.count_topic_root_members(
+            topic_id,
+            self.graph.user.id,
+        )
+        if count == topic.member_count:
+            return
+        await self.graph.update_node(
+            topic_id,
+            NodeUpdate(
+                member_count=count,
+                expected_version=topic.version,
+                change_reason="刷新主题成员统计",
+            ),
+        )
+
 
 def _normalize_topic(value: str) -> str:
     normalized = re.sub(r"\s+", " ", value).strip(" #，。；：,.;:")
@@ -341,8 +580,12 @@ def _normalize_topic(value: str) -> str:
     return normalized
 
 
-def _extract_topic_candidates(result: dict[str, Any]) -> list[str]:
-    candidates: list[str] = []
+def _normalize_topic_key(value: str) -> str:
+    return re.sub(r"[\s#，。；：,.;:!?！？、/\\_-]+", "", value).casefold()
+
+
+def _extract_topic_candidates(result: dict[str, Any]) -> list[TopicProposal]:
+    candidates: list[TopicProposal] = []
     nested = result.get("result")
     if isinstance(nested, dict):
         candidates.extend(_extract_topic_candidates(nested))
@@ -351,7 +594,7 @@ def _extract_topic_candidates(result: dict[str, Any]) -> list[str]:
         if isinstance(value, list):
             for item in value:
                 if isinstance(item, str):
-                    candidates.append(item)
+                    candidates.append(TopicProposal(item, _confidence(result)))
                 elif isinstance(item, dict):
                     topic = (
                         item.get("topic")
@@ -361,11 +604,13 @@ def _extract_topic_candidates(result: dict[str, Any]) -> list[str]:
                         or item.get("topic_name")
                     )
                     if topic:
-                        candidates.append(str(topic))
+                        candidates.append(
+                            TopicProposal(str(topic), _confidence(item, result))
+                        )
     for key in ("topic", "primary_topic", "proposed_topic", "theme"):
         value = result.get(key)
         if isinstance(value, str):
-            candidates.append(value)
+            candidates.append(TopicProposal(value, _confidence(result)))
         elif isinstance(value, dict):
             topic = (
                 value.get("topic")
@@ -375,5 +620,18 @@ def _extract_topic_candidates(result: dict[str, Any]) -> list[str]:
                 or value.get("topic_name")
             )
             if topic:
-                candidates.append(str(topic))
-    return list(dict.fromkeys(candidates))
+                candidates.append(TopicProposal(str(topic), _confidence(value, result)))
+    deduped: dict[str, TopicProposal] = {}
+    for candidate in candidates:
+        deduped.setdefault(candidate.name, candidate)
+    return list(deduped.values())
+
+
+def _confidence(*values: dict[str, Any]) -> float:
+    for value in values:
+        raw = value.get("confidence", value.get("score"))
+        try:
+            return min(1.0, max(0.0, float(raw)))
+        except (TypeError, ValueError):
+            continue
+    return 0.6

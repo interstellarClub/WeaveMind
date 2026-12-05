@@ -76,6 +76,9 @@ AI_MODELS_JSON=[{"name":"model-a","provider":"openai_compatible","base_url":"htt
 模型状态可在 Web 设置页或 `GET /api/v1/models/status` 查看。API Key 只通过
 本地环境变量提供，不写入 Git。
 
+也可以在本机“设置中心 → 多模型交叉验证”中配置 Provider。配置写入
+`data/model_providers.json`，文件权限为 `600`，读取接口不会返回 API Key。
+
 ## OpenClaw 接入 QQ
 
 先在用户电脑上安装 OpenClaw 及 Tencent 官方 QQ Bot 插件，并完成 QQ 开放平台
@@ -153,6 +156,8 @@ uv run python scripts/restore.py \
 uv run pytest
 uv run ruff check backend scripts
 PYTHONPATH=backend uv run python scripts/evaluate_relation_quality.py
+PYTHONPATH=backend uv run python scripts/evaluate_graph_quality.py
+PYTHONPATH=backend uv run python scripts/benchmark_performance.py
 PYTHONPATH=backend uv run python scripts/seed_v1_2_demo.py
 cd frontend && npm run build
 cd ../openclaw-bridge && npm run build
@@ -161,4 +166,9 @@ cd ../openclaw-bridge && npm run build
 每个阶段的验收记录位于 `docs/acceptance/`。当前真实验收边界是：Web 全链路、
 FastAPI 内部 QQ 协议、桥接客户端和 Outbox 已可验证；真实 QQ Gateway、QQ
 AppSecret 和外部模型仍需在部署环境配置后做联调。
+
+逐项实施和验收状态记录在
+[`docs/v1.2-待完成功能.md`](docs/v1.2-待完成功能.md)。Markdown 报告可直接
+下载；安装 Pandoc 和 XeLaTeX 后，也可使用
+`GET /api/v1/reports/{report_id}/download?format=pdf` 生成 PDF。
 

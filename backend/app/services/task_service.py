@@ -10,7 +10,13 @@ from app.schemas.events import EventResponse
 from app.schemas.task import AITaskCreate, TaskDetail, TaskResponse, TaskStepResponse
 from app.services.event_service import EventService, event_from_model
 
-TERMINAL_STATUSES = {"succeeded", "failed", "cancelled", "dead_letter"}
+TERMINAL_STATUSES = {
+    "succeeded",
+    "failed",
+    "cancelled",
+    "dead_letter",
+    "expired",
+}
 
 
 def task_response(
@@ -150,6 +156,7 @@ class TaskService:
         job.lease_until = None
         job.started_at = None
         job.completed_at = None
+        job.next_attempt_at = None
         job.last_error_code = None
         job.last_error_summary = None
         await self._event(task_id, "task.retry_requested", {"task_id": task_id})

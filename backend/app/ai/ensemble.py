@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,6 +19,12 @@ class ModelVoice:
     name: str
     output: dict[str, Any] | None
     error: str | None = None
+    provider: str = "unknown"
+    latency_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost: float = 0.0
+    fallback: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,15 +51,35 @@ class EnsembleChatModel:
         payload: dict[str, Any],
         privacy_level: PrivacyLevel,
     ) -> ModelVoice:
+        started = time.perf_counter()
         try:
             output = await model.generate_json(
                 purpose=purpose,
                 payload=payload,
                 privacy_level=privacy_level,
             )
-            return ModelVoice(name=model.name, output=output)
+            metadata = output.get("_provider_meta", {})
+            return ModelVoice(
+                name=model.name,
+                output=output,
+                provider=str(getattr(model, "provider", metadata.get("provider", "unknown"))),
+                latency_ms=int(
+                    metadata.get("latency_ms")
+                    or round((time.perf_counter() - started) * 1000)
+                ),
+                input_tokens=int(metadata.get("input_tokens", 0) or 0),
+                output_tokens=int(metadata.get("output_tokens", 0) or 0),
+                cost=float(metadata.get("cost", 0.0) or 0.0),
+                fallback=bool(metadata.get("fallback", False)),
+            )
         except Exception as error:
-            return ModelVoice(name=model.name, output=None, error=str(error)[:500])
+            return ModelVoice(
+                name=model.name,
+                output=None,
+                error=str(error)[:500],
+                provider=str(getattr(model, "provider", "unknown")),
+                latency_ms=round((time.perf_counter() - started) * 1000),
+            )
 
     async def evaluate(
         self,
@@ -81,19 +108,33 @@ class EnsembleChatModel:
         groups: dict[str, list[ModelVoice]] = {}
         for voice in successful:
             signature = hashlib.sha256(
-                json.dumps(voice.output, ensure_ascii=False, sort_keys=True).encode()
+                json.dumps(
+                    _without_private_metadata(voice.output or {}),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ).encode()
             ).hexdigest()
             groups.setdefault(signature, []).append(voice)
         consensus = max(groups.values(), key=len)
         agreement = len(consensus) / len(voices) if voices else 0.0
         output = dict(consensus[0].output or {})
+        output.pop("_provider_meta", None)
         output["_ensemble"] = {
             "model_count": len(self.models),
             "successful_models": len(successful),
             "agreement": round(agreement, 4),
             "cross_validated": len(successful) >= 2,
             "votes": [
-                {"model": voice.name, "error": voice.error}
+                {
+                    "model": voice.name,
+                    "provider": voice.provider,
+                    "error": voice.error,
+                    "latency_ms": voice.latency_ms,
+                    "input_tokens": voice.input_tokens,
+                    "output_tokens": voice.output_tokens,
+                    "cost": voice.cost,
+                    "fallback": voice.fallback,
+                }
                 for voice in voices
             ],
         }
@@ -125,6 +166,11 @@ def parse_model_configs(settings: Settings) -> list[dict[str, Any]]:
         value = json.loads(settings.ai_models_json)
         if not isinstance(value, list):
             raise ValueError("AI_MODELS_JSON must be a JSON array")
+        return [item for item in value if isinstance(item, dict)]
+    if settings.ai_models_path.is_file():
+        value = json.loads(settings.ai_models_path.read_text(encoding="utf-8"))
+        if not isinstance(value, list):
+            raise ValueError("AI_MODELS_PATH must contain a JSON array")
         return [item for item in value if isinstance(item, dict)]
     return []
 
@@ -163,3 +209,7 @@ def build_chat_models(settings: Settings) -> list[ChatModel]:
 
 def build_ensemble(settings: Settings) -> EnsembleChatModel:
     return EnsembleChatModel(build_chat_models(settings))
+
+
+def _without_private_metadata(value: dict[str, Any]) -> dict[str, Any]:
+    return {key: item for key, item in value.items() if not key.startswith("_")}

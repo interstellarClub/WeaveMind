@@ -1,8 +1,9 @@
-import { WeaveMindClient, type QQCommand, type QQEvent } from "./fastapi-client.js";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import {
+  WeaveMindClient,
+  type QQCommand,
+  type QQEvent,
+  type QQEventResult,
+} from "./fastapi-client.js";
 
 interface QQHookContext {
   runId?: string;
@@ -133,6 +134,17 @@ function pathsFromLine(body: string, label: string): string[] {
   return paths;
 }
 
+function cleanMediaReference(path: string): string {
+  return path
+    .trim()
+    .replace(/\s+\((?:image|audio|video|application|text)\/[^)]+\)$/i, "")
+    .trim();
+}
+
+function mediaIdentity(path: string): string {
+  return path.split(/[\\/]/).pop()?.split(/[?#]/, 1)[0] || path;
+}
+
 export function mediaAttachments(body: string): QQEvent["attachments"] {
   const references: Array<{ path: string; typeHint?: string }> = [
     ...pathsFromLine(body, "Images").map((path) => ({ path, typeHint: "image" })),
@@ -144,9 +156,29 @@ export function mediaAttachments(body: string): QQEvent["attachments"] {
       (match) => ({ path: match[1].trim() }),
     ),
   ];
+  const cleanedReferences = references
+    .map((reference) => ({
+      ...reference,
+      path: cleanMediaReference(reference.path),
+    }))
+    .filter(
+      (reference) =>
+        reference.path &&
+        !reference.path.includes("attachment not analyzed") &&
+        !reference.path.startsWith("["),
+    );
+  const primaryReferences = cleanedReferences.filter(
+    (reference) =>
+      !reference.path.includes("/.openclaw/workspace/media/inbound/"),
+  );
   const unique = new Map<string, { path: string; typeHint?: string }>();
-  for (const reference of references) {
-    if (reference.path) unique.set(reference.path, reference);
+  for (const reference of primaryReferences.length
+    ? primaryReferences
+    : cleanedReferences) {
+    const identity = mediaIdentity(reference.path).toLowerCase();
+    if (!unique.has(identity)) {
+      unique.set(identity, reference);
+    }
   }
   return Array.from(unique.values()).map((reference, index) =>
     attachment(reference.path, index, reference.typeHint),
@@ -160,6 +192,10 @@ export function textFromQQBody(body: string): string {
     (match) => match[1].trim(),
   ).filter(Boolean);
   const cleanedBody = body
+    .replace(
+      /^\s*\[(?:Image|Audio|Video|File|Document) attachment not analyzed:[^\r\n]*$/gim,
+      "",
+    )
     .replace(/^\s*-\s*(?:Images|Voice|ASR):\s*.+$/gim, "")
     .replace(/\[Attachment:\s*[^\]\r\n]+\]/gi, "")
     .replace(/\[media attached:\s*[^\]\r\n]+\]/gi, "")
@@ -240,50 +276,6 @@ export default definePluginEntry({
       config.baseUrl ?? "http://127.0.0.1:8000",
       config.internalToken ?? "development-internal-token",
     );
-    const workerId = config.workerId ?? "openclaw-bridge";
-
-    const deliverOutbox = async () => {
-      const messages = await client.claimOutbox(workerId);
-      for (const message of messages) {
-        try {
-          const text = [
-            String(message.payload.text ?? ""),
-            String(message.payload.download_url ?? ""),
-          ]
-            .filter(Boolean)
-            .join("\n");
-          if (!text) continue;
-          const target = `qqbot:c2c:${message.recipient}`;
-          await execFileAsync(
-            process.env.OPENCLAW_CLI ??
-              `${process.env.HOME}/.npm-global/bin/openclaw`,
-            [
-              "message",
-              "send",
-              "--channel",
-              "qqbot",
-              "--target",
-              target,
-              "--message",
-              text,
-              "--json",
-            ],
-            { timeout: 20_000 },
-          );
-          await client.acknowledge(message.id, true);
-        } catch (error) {
-          await client.acknowledge(
-            message.id,
-            false,
-            error instanceof Error ? error.message : "outbox delivery failed",
-          );
-        }
-      }
-    };
-    const outboxTimer = setInterval(() => {
-      void deliverOutbox();
-    }, 5_000) as unknown as { unref?: () => void };
-    outboxTimer.unref?.();
 
     api.on(
       "before_agent_reply",
@@ -295,7 +287,20 @@ export default definePluginEntry({
         const command = parseQQCommand(text);
         if (command) {
           if (command.kind === "unknown") {
-            return { handled: true, reply: { text: command.reply } };
+            try {
+              const result = await client.sendQQCommand({
+                event_id: eventId(ctx, text),
+                account_id: ctx.accountId ?? "qq-main",
+                sender_open_id: ctx.senderId ?? ctx.chatId ?? "unknown",
+                conversation_id: ctx.chatId ?? ctx.sessionKey ?? "qq-conversation",
+                action: "interpret",
+                targets: [],
+                original_text: text,
+              });
+              return { handled: true, reply: { text: result.reply } };
+            } catch {
+              return { handled: true, reply: { text: command.reply } };
+            }
           }
           try {
             const result = await client.sendQQCommand({
@@ -330,17 +335,15 @@ export default definePluginEntry({
           received_at: new Date().toISOString(),
         };
         try {
-          const result = (await client.sendQQEvent(qqEvent)) as {
-            paired?: boolean;
-            source_id?: string;
-            task_id?: string;
-          };
+          const result: QQEventResult = await client.sendQQEvent(qqEvent);
           return {
             handled: true,
             reply: {
               text: result.paired
                 ? "QQ 已成功绑定 WeaveMind。"
-                : `WeaveMind 已收到，正在处理。任务 ${result.task_id ?? result.source_id ?? ""}`,
+                : result.awaiting_label
+                  ? "媒体已保存。请发送一条文字或语音，作为这批资产的标签。"
+                  : `WeaveMind 已收到，正在处理。任务 ${result.task_id ?? result.source_id ?? ""}`,
             },
           };
         } catch (error) {

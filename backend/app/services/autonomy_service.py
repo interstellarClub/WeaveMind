@@ -37,8 +37,33 @@ class AutonomyService:
                 await self._record_failure("autonomy.growth_queue_failed", node, error)
 
     async def queue_growth(self, graph: Any, node: NodeResponse) -> None:
-        policy = await GrowthService(self.db, graph).policy()
+        growth = GrowthService(self.db, graph, self.user)
+        policy = await growth.policy()
         if policy.max_autonomous_depth < 1:
+            return
+        blocked_reason = await growth.reserve(node)
+        if blocked_reason is not None:
+            topic_ids = await graph.repository.topic_ids_for_node(
+                node.node_id,
+                self.user.id,
+            )
+            await growth.record_growth_block(
+                node_id=node.node_id,
+                topic_ids=topic_ids,
+                title=f"{node.title} 的自动扩展",
+                reason=blocked_reason,
+            )
+            event_service = EventService(self.db, user_id=self.user.id)
+            event = await event_service.stage(
+                "growth.blocked",
+                {
+                    "node_id": node.node_id,
+                    "reason": blocked_reason,
+                    "topic_ids": topic_ids,
+                },
+            )
+            await self.db.commit()
+            event_service.broadcast(event)
             return
         await TaskService(
             self.db,

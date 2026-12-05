@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     report_store_path: Path = Path("./data/reports")
     session_secret: str = Field(default="development-only-change-me", min_length=16)
     internal_api_token: str = Field(default="development-internal-token", min_length=16)
+    qq_allowed_group_ids: str = ""
     session_cookie_name: str = "weavemind_session"
     session_ttl_hours: int = 24 * 7
     ai_provider: str = "disabled"
@@ -32,12 +33,26 @@ class Settings(BaseSettings):
     ai_api_key: str | None = None
     ai_model: str | None = None
     ai_models_json: str = ""
+    ai_models_path: Path = Path("./data/model_providers.json")
     ai_embedding_model: str | None = None
     ai_embedding_base_url: str | None = None
+    ai_transcription_model: str | None = None
+    ai_vision_model: str | None = None
+    ffmpeg_path: str | None = None
     worker_id: str = "worker-local"
     worker_poll_seconds: float = 1.0
+    task_expiry_hours: int = 24 * 7
     worker_api_base_url: str = "http://127.0.0.1:8000"
     autonomy_enabled: bool = True
+    source_background_processing_enabled: bool = True
+
+    @property
+    def qq_allowed_groups(self) -> set[str]:
+        return {
+            item.strip()
+            for item in self.qq_allowed_group_ids.split(",")
+            if item.strip()
+        }
 
 
 @lru_cache

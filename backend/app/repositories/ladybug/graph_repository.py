@@ -1,15 +1,44 @@
+import json
 from datetime import UTC, datetime
 from typing import Any
 
 from app.repositories.ladybug.database import GraphStore
+from app.repositories.ladybug.schema import NODE_COLUMNS
 
 
 def _node_from_row(row: list[Any]) -> dict[str, Any]:
     values = dict(zip(_NODE_QUERY_COLUMNS, row, strict=True))
-    for key in ("created_at", "updated_at"):
+    for key in ("created_at", "updated_at", "last_manual_edit_at"):
         value = values[key]
         if isinstance(value, datetime) and value.tzinfo is None:
             values[key] = value.replace(tzinfo=UTC)
+    values.update(
+        {
+            "schema_version": int(values["schema_version"] or 2),
+            "language": str(values["language"] or "zh"),
+            "origin": str(values["origin"] or "user"),
+            "generation_depth": int(values["generation_depth"] or 0),
+            "quality_score": float(values["quality_score"] or 0.5),
+            "value_score": float(values["value_score"] or 0.5),
+            "novelty_score": float(values["novelty_score"] or 0.5),
+            "topic_fit_score": float(values["topic_fit_score"] or 0.5),
+            "manual_override": bool(values["manual_override"] or False),
+            "status_reason": str(values["status_reason"] or ""),
+            "source_count": int(values["source_count"] or len(values["source_ids"] or [])),
+            "evidence_count": int(values["evidence_count"] or 0),
+            "updated_by": values["updated_by"] or values["created_by"],
+            "manual_edit_count": int(values["manual_edit_count"] or 0),
+            "topic_aliases": list(values["topic_aliases"] or []),
+            "member_count": int(values["member_count"] or 0),
+            "topic_stability": float(values["topic_stability"] or 0.5),
+            "display_pinned": bool(values["display_pinned"] or False),
+        }
+    )
+    raw_attributes = values.pop("attributes_json", None)
+    try:
+        values["attributes"] = json.loads(raw_attributes) if raw_attributes else {}
+    except (TypeError, json.JSONDecodeError):
+        values["attributes"] = {}
     return values
 
 
@@ -19,28 +48,12 @@ def _relation_from_row(row: list[Any]) -> dict[str, Any]:
         value = values[key]
         if isinstance(value, datetime) and value.tzinfo is None:
             values[key] = value.replace(tzinfo=UTC)
+    values["origin"] = str(values.get("origin") or "automatic")
+    values["manual_override"] = bool(values.get("manual_override") or False)
     return values
 
 
-_NODE_QUERY_COLUMNS = (
-    "node_id",
-    "owner_id",
-    "type",
-    "title",
-    "content",
-    "content_summary",
-    "entity_tags",
-    "status",
-    "privacy_level",
-    "source_ids",
-    "embedding_model",
-    "created_at",
-    "updated_at",
-    "version",
-    "created_by",
-    "layout_x",
-    "layout_y",
-)
+_NODE_QUERY_COLUMNS = NODE_COLUMNS
 _NODE_SELECT = ", ".join(f"n.{column}" for column in _NODE_QUERY_COLUMNS)
 
 _RELATION_QUERY_COLUMNS = (
@@ -51,6 +64,8 @@ _RELATION_QUERY_COLUMNS = (
     "activity_weight",
     "evidence_refs",
     "reason",
+    "origin",
+    "manual_override",
     "created_by",
     "created_at",
     "updated_at",
@@ -60,8 +75,8 @@ _RELATION_QUERY_COLUMNS = (
 )
 _RELATION_SELECT = (
     "r.relation_id, r.relation_type, r.status, r.confidence, r.activity_weight, "
-    "r.evidence_refs, r.reason, r.created_by, r.created_at, r.updated_at, "
-    "r.version, a.node_id, b.node_id"
+    "r.evidence_refs, r.reason, r.origin, r.manual_override, r.created_by, "
+    "r.created_at, r.updated_at, r.version, a.node_id, b.node_id"
 )
 
 
@@ -70,31 +85,23 @@ class GraphRepository:
         self.store = store
 
     async def create_node(self, node: dict[str, Any]) -> dict[str, Any]:
-        query = """CREATE (:KnowledgeNode {
-            node_id: $node_id,
-            owner_id: $owner_id,
-            type: $type,
-            title: $title,
-            content: $content,
-            content_summary: $content_summary,
-            entity_tags: $entity_tags,
-            status: $status,
-            privacy_level: $privacy_level,
-            source_ids: $source_ids,
-            embedding: [],
-            embedding_model: $embedding_model,
-            created_at: CAST($created_at AS TIMESTAMP),
-            updated_at: CAST($updated_at AS TIMESTAMP),
-            version: $version,
-            created_by: $created_by,
-            layout_x: $layout_x,
-            layout_y: $layout_y
-        })"""
-        params = {
-            **node,
-            "created_at": node["created_at"].isoformat(),
-            "updated_at": node["updated_at"].isoformat(),
-        }
+        params: dict[str, Any] = {}
+        properties: list[str] = []
+        for column in NODE_COLUMNS:
+            property_name = "attributes_json" if column == "attributes" else column
+            value = node.get(column)
+            if column == "embedding":
+                value = []
+            if column == "attributes":
+                value = json.dumps(value or {}, ensure_ascii=False)
+            if column in {"created_at", "updated_at", "last_manual_edit_at"}:
+                if value is None:
+                    properties.append(f"{property_name}: null")
+                    continue
+                value = value.isoformat()
+            params[column] = value
+            properties.append(f"{property_name}: ${column}")
+        query = f"""CREATE (:KnowledgeNode {{{", ".join(properties)}}})"""
         await self.store.write([(query, params)])
         result = await self.get_node(node["node_id"], node["owner_id"])
         if result is None:
@@ -112,7 +119,7 @@ class GraphRepository:
     async def list_pending_nodes(self, owner_id: str) -> list[dict[str, Any]]:
         rows = await self.store.read(
             f"""MATCH (n:KnowledgeNode {{owner_id: $owner_id}})
-            WHERE n.status IN ['staged', 'quarantined']
+            WHERE n.status IN ['staged', 'quarantined'] AND n.type <> 'TopicRoot'
             RETURN {_NODE_SELECT}
             ORDER BY n.created_at""",
             {"owner_id": owner_id},
@@ -152,6 +159,12 @@ class GraphRepository:
             if column in {"created_at", "updated_at"}:
                 assignments.append(f"n.{column} = CAST(${key} AS TIMESTAMP)")
                 params[key] = value.isoformat()
+            elif column == "last_manual_edit_at":
+                assignments.append(f"n.{column} = CAST(${key} AS TIMESTAMP)")
+                params[key] = value.isoformat() if value is not None else None
+            elif column == "attributes":
+                assignments.append(f"n.attributes_json = ${key}")
+                params[key] = json.dumps(value or {}, ensure_ascii=False)
             else:
                 assignments.append(f"n.{column} = ${key}")
                 params[key] = value
@@ -184,6 +197,8 @@ class GraphRepository:
                 activity_weight: $activity_weight,
                 evidence_refs: $evidence_refs,
                 reason: $reason,
+                origin: $origin,
+                manual_override: $manual_override,
                 created_by: $created_by,
                 created_at: CAST($created_at AS TIMESTAMP),
                 updated_at: CAST($updated_at AS TIMESTAMP),
@@ -225,6 +240,60 @@ class GraphRepository:
         await self.store.write([(query, params)])
         return await self.get_relation(relation_id, owner_id)
 
+    async def replace_relation_endpoints(
+        self,
+        *,
+        relation_id: str,
+        owner_id: str,
+        source_node_id: str,
+        target_node_id: str,
+        updated_at: datetime,
+        version: int,
+    ) -> dict[str, Any] | None:
+        await self.store.write(
+            [
+                (
+                    """MATCH (old_source:KnowledgeNode)-[r:KnowledgeRelation]->
+                             (old_target:KnowledgeNode),
+                             (new_source:KnowledgeNode {
+                                 node_id: $source_node_id,
+                                 owner_id: $owner_id
+                             }),
+                             (new_target:KnowledgeNode {
+                                 node_id: $target_node_id,
+                                 owner_id: $owner_id
+                             })
+                    WHERE r.relation_id = $relation_id
+                      AND old_source.owner_id = $owner_id
+                    CREATE (new_source)-[:KnowledgeRelation {
+                        relation_id: r.relation_id,
+                        relation_type: r.relation_type,
+                        status: r.status,
+                        confidence: r.confidence,
+                        activity_weight: r.activity_weight,
+                        evidence_refs: r.evidence_refs,
+                        reason: r.reason,
+                        origin: 'manual',
+                        manual_override: true,
+                        created_by: r.created_by,
+                        created_at: r.created_at,
+                        updated_at: CAST($updated_at AS TIMESTAMP),
+                        version: $version
+                    }]->(new_target)
+                    DELETE r""",
+                    {
+                        "relation_id": relation_id,
+                        "owner_id": owner_id,
+                        "source_node_id": source_node_id,
+                        "target_node_id": target_node_id,
+                        "updated_at": updated_at.isoformat(),
+                        "version": version,
+                    },
+                )
+            ]
+        )
+        return await self.get_relation(relation_id, owner_id)
+
     async def list_relations_for_node(self, node_id: str, owner_id: str) -> list[dict[str, Any]]:
         rows = await self.store.read(
             f"""MATCH (a:KnowledgeNode)-[r:KnowledgeRelation]-(b:KnowledgeNode)
@@ -255,11 +324,23 @@ class GraphRepository:
         )
         return [_relation_from_row(row) for row in rows]
 
+    async def count_direct_children(self, node_id: str, owner_id: str) -> int:
+        rows = await self.store.read(
+            """MATCH (parent:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                     -[:KnowledgeRelation]->(child:KnowledgeNode)
+            WHERE child.generation_depth > parent.generation_depth
+            RETURN count(DISTINCT child)""",
+            {"node_id": node_id, "owner_id": owner_id},
+        )
+        return int(rows[0][0]) if rows else 0
+
     async def overview(self, owner_id: str) -> dict[str, int]:
         node_rows = await self.store.read(
             """MATCH (n:KnowledgeNode {owner_id: $owner_id})
             RETURN count(n) AS total,
-                   count(CASE WHEN n.status IN ['staged', 'quarantined'] THEN 1 END) AS pending""",
+                   count(CASE WHEN n.status IN ['staged', 'quarantined']
+                                   AND n.type <> 'TopicRoot'
+                              THEN 1 END) AS pending""",
             {"owner_id": owner_id},
         )
         relation_rows = await self.store.read(
@@ -413,6 +494,12 @@ class GraphRepository:
         await self.store.write(
             [
                 (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                    -[r:HasFingerprint]->(existing:NodeFingerprint)
+                    DELETE r, existing""",
+                    {"node_id": node_id, "owner_id": owner_id},
+                ),
+                (
                     """CREATE (:NodeFingerprint {
                         node_id: $node_id,
                         owner_id: $owner_id,
@@ -481,6 +568,35 @@ class GraphRepository:
         )
         return _node_from_row(rows[0]) if rows else None
 
+    async def list_fingerprint_candidates(
+        self,
+        owner_id: str,
+    ) -> list[dict[str, Any]]:
+        rows = await self.store.read(
+            f"""MATCH (n:KnowledgeNode {{owner_id: $owner_id}})
+                      -[:HasFingerprint]->(f:NodeFingerprint)
+            WHERE n.status <> 'archived' AND n.status <> 'rejected'
+            RETURN {_NODE_SELECT}, f.content_hash, f.simhash64, f.embedding,
+                   f.embedding_model, f.embedding_dimension, f.fingerprint_version""",
+            {"owner_id": owner_id},
+        )
+        offset = len(_NODE_QUERY_COLUMNS)
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            node = _node_from_row(row[:offset])
+            result.append(
+                {
+                    "node": node,
+                    "content_hash": str(row[offset]),
+                    "simhash64": int(row[offset + 1]),
+                    "embedding": [float(value) for value in row[offset + 2]],
+                    "embedding_model": str(row[offset + 3]),
+                    "embedding_dimension": int(row[offset + 4]),
+                    "fingerprint_version": str(row[offset + 5]),
+                }
+            )
+        return result
+
     async def store_relation_score(
         self,
         *,
@@ -491,6 +607,13 @@ class GraphRepository:
     ) -> None:
         await self.store.write(
             [
+                (
+                    """MATCH (s:RelationScore {
+                        relation_id: $relation_id,
+                        owner_id: $owner_id
+                    }) DELETE s""",
+                    {"relation_id": relation_id, "owner_id": owner_id},
+                ),
                 (
                     """CREATE (:RelationScore {
                         relation_id: $relation_id,
@@ -503,7 +626,9 @@ class GraphRepository:
                         evidence_support: $evidence_support,
                         graph_support: $graph_support,
                         model_confidence: $model_confidence,
+                        contradiction_penalty: $contradiction_penalty,
                         score_version: $score_version,
+                        calibration_version: $calibration_version,
                         updated_at: CAST($updated_at AS TIMESTAMP)
                     })""",
                     {
@@ -530,16 +655,27 @@ class GraphRepository:
             "evidence_support",
             "graph_support",
             "model_confidence",
+            "contradiction_penalty",
             "score_version",
+            "calibration_version",
         )
         rows = await self.store.read(
             """MATCH (s:RelationScore {relation_id: $relation_id, owner_id: $owner_id})
             RETURN s.association_score, s.confidence, s.semantic_similarity,
                    s.lexical_similarity, s.topic_cohesion, s.evidence_support,
-                   s.graph_support, s.model_confidence, s.score_version""",
+                   s.graph_support, s.model_confidence, s.contradiction_penalty,
+                   s.score_version, s.calibration_version""",
             {"relation_id": relation_id, "owner_id": owner_id},
         )
-        return dict(zip(keys, rows[0], strict=True)) if rows else None
+        if not rows:
+            return None
+        values = dict(zip(keys, rows[0], strict=True))
+        values["contradiction_penalty"] = float(values["contradiction_penalty"] or 0.0)
+        values["score_version"] = str(values["score_version"] or "relation-score-v2")
+        values["calibration_version"] = str(
+            values["calibration_version"] or "heuristic-v1"
+        )
+        return values
 
     async def create_topic_membership(
         self,
@@ -553,6 +689,7 @@ class GraphRepository:
         confidence: float,
         assigned_by: str,
         created_at: datetime,
+        manual_override: bool = False,
     ) -> None:
         timestamp = created_at.isoformat()
         await self.store.write(
@@ -566,7 +703,7 @@ class GraphRepository:
                         association_score: $association_score,
                         confidence: $confidence,
                         assigned_by: $assigned_by,
-                        manual_override: false,
+                        manual_override: $manual_override,
                         created_at: CAST($created_at AS TIMESTAMP),
                         updated_at: CAST($created_at AS TIMESTAMP)
                     }]->(t)""",
@@ -580,6 +717,7 @@ class GraphRepository:
                         "confidence": confidence,
                         "assigned_by": assigned_by,
                         "created_at": timestamp,
+                        "manual_override": manual_override,
                     },
                 )
             ]
@@ -593,6 +731,110 @@ class GraphRepository:
             {"node_id": node_id, "owner_id": owner_id},
         )
         return [str(row[0]) for row in rows]
+
+    async def topic_members(
+        self,
+        topic_id: str,
+        owner_id: str,
+    ) -> list[dict[str, Any]]:
+        rows = await self.store.read(
+            f"""MATCH (n:KnowledgeNode {{owner_id: $owner_id}})
+                      -[r:TopicMembership]->(t:KnowledgeNode {{node_id: $topic_id}})
+            RETURN {_NODE_SELECT}, r.membership_role, r.association_score,
+                   r.confidence, r.assigned_by
+            ORDER BY r.association_score DESC""",
+            {"topic_id": topic_id, "owner_id": owner_id},
+        )
+        offset = len(_NODE_QUERY_COLUMNS)
+        return [
+            {
+                "node": _node_from_row(row[:offset]),
+                "membership_role": str(row[offset]),
+                "association_score": float(row[offset + 1]),
+                "confidence": float(row[offset + 2]),
+                "assigned_by": str(row[offset + 3]),
+            }
+            for row in rows
+        ]
+
+    async def replace_node_topics(
+        self,
+        *,
+        node_id: str,
+        owner_id: str,
+        memberships: list[dict[str, Any]],
+    ) -> None:
+        statements: list[tuple[str, dict[str, Any] | None]] = [
+            (
+                """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id})
+                -[r:TopicMembership]->()
+                DELETE r""",
+                {"node_id": node_id, "owner_id": owner_id},
+            )
+        ]
+        for membership in memberships:
+            statements.append(
+                (
+                    """MATCH (n:KnowledgeNode {node_id: $node_id, owner_id: $owner_id}),
+                             (t:KnowledgeNode {node_id: $topic_id, owner_id: $owner_id})
+                    CREATE (n)-[:TopicMembership {
+                        membership_id: $membership_id,
+                        membership_role: $membership_role,
+                        association_score: $association_score,
+                        confidence: $confidence,
+                        assigned_by: $assigned_by,
+                        manual_override: true,
+                        created_at: CAST($created_at AS TIMESTAMP),
+                        updated_at: CAST($created_at AS TIMESTAMP)
+                    }]->(t)""",
+                    {
+                        **membership,
+                        "node_id": node_id,
+                        "owner_id": owner_id,
+                    },
+                )
+            )
+        await self.store.write(statements)
+
+    async def merge_topic_memberships(
+        self,
+        *,
+        source_topic_id: str,
+        target_topic_id: str,
+        owner_id: str,
+        updated_at: datetime,
+    ) -> None:
+        await self.store.write(
+            [
+                (
+                    """MATCH (n:KnowledgeNode {owner_id: $owner_id})
+                             -[r:TopicMembership]->(source:KnowledgeNode {
+                                 node_id: $source_topic_id
+                             }),
+                             (target:KnowledgeNode {
+                                 node_id: $target_topic_id,
+                                 owner_id: $owner_id
+                             })
+                    CREATE (n)-[:TopicMembership {
+                        membership_id: r.membership_id,
+                        membership_role: r.membership_role,
+                        association_score: r.association_score,
+                        confidence: r.confidence,
+                        assigned_by: r.assigned_by,
+                        manual_override: true,
+                        created_at: r.created_at,
+                        updated_at: CAST($updated_at AS TIMESTAMP)
+                    }]->(target)
+                    DELETE r""",
+                    {
+                        "source_topic_id": source_topic_id,
+                        "target_topic_id": target_topic_id,
+                        "owner_id": owner_id,
+                        "updated_at": updated_at.isoformat(),
+                    },
+                )
+            ]
+        )
 
     async def delete_node(self, node_id: str, owner_id: str) -> bool:
         node = await self.get_node(node_id, owner_id)

@@ -29,9 +29,14 @@ NODE_TRANSITIONS: dict[NodeStatus, set[NodeStatus]] = {
     NodeStatus.STAGED: {
         NodeStatus.QUARANTINED,
         NodeStatus.PROMOTED,
+        NodeStatus.ARCHIVED,
         NodeStatus.REJECTED,
     },
-    NodeStatus.QUARANTINED: {NodeStatus.PROMOTED, NodeStatus.REJECTED},
+    NodeStatus.QUARANTINED: {
+        NodeStatus.PROMOTED,
+        NodeStatus.ARCHIVED,
+        NodeStatus.REJECTED,
+    },
     NodeStatus.PROMOTED: {NodeStatus.ARCHIVED},
     NodeStatus.SUPERSEDED: set(),
     NodeStatus.ARCHIVED: {NodeStatus.ACTIVE, NodeStatus.PROMOTED},

@@ -1,65 +1,162 @@
 {
-  "version": "relation-eval-v2",
+  "version": "relation-eval-v3",
+  "annotation_protocol": "Two independent annotations per case; disagreements require a third reviewer before inclusion.",
   "cases": [
     {
-      "id": "conflict-1",
-      "source": {
-        "title": "知识管理应主动发现矛盾",
-        "content": "知识图谱需要识别观点矛盾和冲突。",
-        "tags": ["知识管理", "矛盾"]
-      },
-      "target": {
-        "title": "分类不等于理解",
-        "content": "只做分类无法帮助用户发现知识之间的关系。",
-        "tags": ["知识管理", "分类"]
-      },
+      "id": "train-similar-1",
+      "topic_group": "knowledge-grounding",
+      "split": "train",
+      "difficulty": "easy",
+      "source": {"title": "关系必须可追溯", "content": "知识关系应有来源和证据。", "tags": ["证据", "关系"]},
+      "target": {"title": "证据驱动关系", "content": "每条关系都需要可追溯证据。", "tags": ["关系", "证据"]},
+      "expected": "similar",
+      "model_confidence": 0.88,
+      "reason": "两端陈述同一证据约束。",
+      "annotator_a": "similar",
+      "annotator_b": "similar"
+    },
+    {
+      "id": "train-complement-1",
+      "topic_group": "knowledge-grounding",
+      "split": "train",
+      "difficulty": "medium",
+      "source": {"title": "分类组织知识", "content": "分类可以提供稳定的知识结构。", "tags": ["分类", "知识管理"]},
+      "target": {"title": "关系补充理解", "content": "关系发现能补充分类无法表达的联系。", "tags": ["关系", "知识管理"]},
       "expected": "complementary",
-      "model_confidence": 0.86
+      "model_confidence": 0.78,
+      "reason": "两端分别贡献结构与关系。",
+      "annotator_a": "complementary",
+      "annotator_b": "complementary"
+    },
+    {
+      "id": "train-negative-1",
+      "topic_group": "hardware-energy",
+      "split": "train",
+      "difficulty": "hard",
+      "source": {"title": "知识关系发现", "content": "识别概念的冲突与证据链。", "tags": ["知识图谱", "证据"]},
+      "target": {"title": "电池充电速度", "content": "充电功率影响电池温升。", "tags": ["电池", "硬件"]},
+      "expected": "no_relation",
+      "model_confidence": 0.08,
+      "reason": "共享抽象词关系与证据，但领域无关。",
+      "annotator_a": "no_relation",
+      "annotator_b": "no_relation"
+    },
+    {
+      "id": "train-tension-1",
+      "topic_group": "automation-control",
+      "split": "train",
+      "difficulty": "medium",
+      "source": {"title": "自动写入关系", "content": "自动建立关系可以降低操作成本。", "tags": ["自动化", "关系"]},
+      "target": {"title": "逐条人工确认", "content": "关系必须人工逐条确认以控制风险。", "tags": ["人工", "关系"]},
+      "expected": "tension",
+      "model_confidence": 0.86,
+      "reason": "效率与控制在同一问题上冲突。",
+      "annotator_a": "tension",
+      "annotator_b": "tension"
+    },
+    {
+      "id": "validation-causal-1",
+      "topic_group": "topic-quality",
+      "split": "validation",
+      "difficulty": "medium",
+      "source": {"title": "重复主题降低纯度", "content": "大量近义主题会让主题归属变得模糊。", "tags": ["主题", "重复"]},
+      "target": {"title": "主题合并提升稳定性", "content": "合并近义主题后，成员归属更加一致。", "tags": ["主题", "合并"]},
+      "expected": "causal",
+      "model_confidence": 0.82,
+      "reason": "重复主题导致纯度下降，合并是对应干预。",
+      "annotator_a": "causal",
+      "annotator_b": "causal"
+    },
+    {
+      "id": "validation-supports-1",
+      "topic_group": "growth-boundary",
+      "split": "validation",
+      "difficulty": "medium",
+      "source": {"title": "冷却能够限制扩散", "content": "节点冷却可阻止短时间重复扩展。", "tags": ["自动生长", "冷却"]},
+      "target": {"title": "自动生长需要边界", "content": "深度、预算和冷却共同约束自动扩展。", "tags": ["自动生长", "边界"]},
+      "expected": "supports",
+      "model_confidence": 0.84,
+      "reason": "冷却机制支持边界主张。",
+      "annotator_a": "supports",
+      "annotator_b": "supports"
+    },
+    {
+      "id": "validation-negative-1",
+      "topic_group": "growth-boundary",
+      "split": "validation",
+      "difficulty": "hard",
+      "source": {"title": "每日节点预算", "content": "每日预算限制 AI 新增节点数量。", "tags": ["自动生长", "预算"]},
+      "target": {"title": "财务预算审批", "content": "企业预算审批控制资金支出。", "tags": ["预算", "财务"]},
+      "expected": "no_relation",
+      "model_confidence": 0.12,
+      "reason": "共享预算一词但语义领域不同。",
+      "annotator_a": "no_relation",
+      "annotator_b": "no_relation"
+    },
+    {
+      "id": "validation-complement-1",
+      "topic_group": "privacy-security",
+      "split": "validation",
+      "difficulty": "easy",
+      "source": {"title": "隐私等级", "content": "节点需要明确 L0 到 L3 的隐私等级。", "tags": ["隐私", "权限"]},
+      "target": {"title": "模型外发审计", "content": "每次外部模型调用需要记录隐私判定。", "tags": ["隐私", "审计"]},
+      "expected": "complementary",
+      "model_confidence": 0.79,
+      "reason": "等级定义与调用审计相互补充。",
+      "annotator_a": "complementary",
+      "annotator_b": "complementary"
+    },
+    {
+      "id": "conflict-1",
+      "topic_group": "knowledge-structure",
+      "split": "test",
+      "difficulty": "medium",
+      "source": {"title": "知识管理应主动发现矛盾", "content": "知识图谱需要识别观点矛盾和冲突。", "tags": ["知识管理", "矛盾"]},
+      "target": {"title": "分类不等于理解", "content": "只做分类无法帮助用户发现知识之间的关系。", "tags": ["知识管理", "分类"]},
+      "expected": "complementary",
+      "model_confidence": 0.86,
+      "reason": "分类与关系发现互补。",
+      "annotator_a": "complementary",
+      "annotator_b": "complementary"
     },
     {
       "id": "similar-1",
-      "source": {
-        "title": "关系发现需要证据",
-        "content": "知识关系应由来源和证据支持。",
-        "tags": ["关系", "证据"]
-      },
-      "target": {
-        "title": "证据驱动的知识关系",
-        "content": "每条知识边都需要可追溯的证据。",
-        "tags": ["关系", "证据"]
-      },
+      "topic_group": "evidence-trace",
+      "split": "test",
+      "difficulty": "easy",
+      "source": {"title": "关系发现需要证据", "content": "知识关系应由来源和证据支持。", "tags": ["关系", "证据"]},
+      "target": {"title": "证据驱动的知识关系", "content": "每条知识边都需要可追溯的证据。", "tags": ["关系", "证据"]},
       "expected": "similar",
-      "model_confidence": 0.82
+      "model_confidence": 0.82,
+      "reason": "两端表达相同证据原则。",
+      "annotator_a": "similar",
+      "annotator_b": "similar"
     },
     {
       "id": "tension-1",
-      "source": {
-        "title": "自动化优先",
-        "content": "AI 应该自动写入正式关系以降低人工成本。",
-        "tags": ["自动化", "关系"]
-      },
-      "target": {
-        "title": "人工控制优先",
-        "content": "关系写入必须由用户逐条确认以避免风险。",
-        "tags": ["人工控制", "关系"]
-      },
+      "topic_group": "manual-automation",
+      "split": "test",
+      "difficulty": "medium",
+      "source": {"title": "自动化优先", "content": "AI 应该自动写入正式关系以降低人工成本。", "tags": ["自动化", "关系"]},
+      "target": {"title": "人工控制优先", "content": "关系写入必须由用户逐条确认以避免风险。", "tags": ["人工控制", "关系"]},
       "expected": "tension",
-      "model_confidence": 0.84
+      "model_confidence": 0.84,
+      "reason": "自动效率与人工控制直接冲突。",
+      "annotator_a": "tension",
+      "annotator_b": "tension"
     },
     {
       "id": "negative-battery",
-      "source": {
-        "title": "知识图谱关系发现",
-        "content": "识别观点冲突、互补和证据链。",
-        "tags": ["知识图谱"]
-      },
-      "target": {
-        "title": "穿戴设备续航",
-        "content": "电池重量和充电体验影响设备续航。",
-        "tags": ["硬件"]
-      },
+      "topic_group": "wearable-hardware",
+      "split": "test",
+      "difficulty": "hard",
+      "source": {"title": "知识图谱关系发现", "content": "识别观点冲突、互补和证据链。", "tags": ["知识图谱"]},
+      "target": {"title": "穿戴设备续航", "content": "电池重量和充电体验影响设备续航。", "tags": ["硬件"]},
       "expected": "no_relation",
-      "model_confidence": 0.10
+      "model_confidence": 0.10,
+      "reason": "属于不同领域，仅存在抽象词重合。",
+      "annotator_a": "no_relation",
+      "annotator_b": "no_relation"
     }
   ]
 }

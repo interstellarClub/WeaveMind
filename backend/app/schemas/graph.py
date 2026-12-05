@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -14,8 +15,25 @@ class NodeCreate(BaseModel):
     content: str = Field(min_length=1)
     content_summary: str = Field(default="", max_length=2000)
     entity_tags: list[str] = Field(default_factory=list)
+    language: str = Field(default="zh", min_length=2, max_length=32)
     status: NodeStatus = NodeStatus.PROMOTED
+    origin: str = Field(default="user", max_length=40)
+    generation_depth: int = Field(default=0, ge=0, le=20)
     privacy_level: PrivacyLevel = PrivacyLevel.L1
+    quality_score: float = Field(default=0.5, ge=0, le=1)
+    value_score: float = Field(default=0.5, ge=0, le=1)
+    novelty_score: float = Field(default=0.5, ge=0, le=1)
+    topic_fit_score: float = Field(default=0.5, ge=0, le=1)
+    manual_override: bool = False
+    status_reason: str = Field(default="", max_length=1000)
+    evidence_count: int = Field(default=0, ge=0)
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    topic_key: str | None = Field(default=None, max_length=160)
+    topic_aliases: list[str] = Field(default_factory=list)
+    topic_stability: float = Field(default=0.5, ge=0, le=1)
+    induction_source: str | None = Field(default=None, max_length=40)
+    display_color: str | None = Field(default=None, max_length=32)
+    display_pinned: bool = False
     source_ids: list[str] = Field(default_factory=list)
     material_ids: list[str] = Field(default_factory=list)
     layout_x: float | None = None
@@ -34,7 +52,25 @@ class NodeUpdate(BaseModel):
     content_summary: str | None = Field(default=None, max_length=2000)
     type: NodeType | None = None
     entity_tags: list[str] | None = None
+    language: str | None = Field(default=None, min_length=2, max_length=32)
+    origin: str | None = Field(default=None, max_length=40)
+    generation_depth: int | None = Field(default=None, ge=0, le=20)
     privacy_level: PrivacyLevel | None = None
+    quality_score: float | None = Field(default=None, ge=0, le=1)
+    value_score: float | None = Field(default=None, ge=0, le=1)
+    novelty_score: float | None = Field(default=None, ge=0, le=1)
+    topic_fit_score: float | None = Field(default=None, ge=0, le=1)
+    manual_override: bool | None = None
+    status_reason: str | None = Field(default=None, max_length=1000)
+    evidence_count: int | None = Field(default=None, ge=0)
+    attributes: dict[str, Any] | None = None
+    topic_key: str | None = Field(default=None, max_length=160)
+    topic_aliases: list[str] | None = None
+    member_count: int | None = Field(default=None, ge=0)
+    topic_stability: float | None = Field(default=None, ge=0, le=1)
+    induction_source: str | None = Field(default=None, max_length=40)
+    display_color: str | None = Field(default=None, max_length=32)
+    display_pinned: bool | None = None
     layout_x: float | None = None
     layout_y: float | None = None
     expected_version: int = Field(ge=1)
@@ -44,13 +80,26 @@ class NodeUpdate(BaseModel):
 class NodeResponse(BaseModel):
     node_id: str
     owner_id: str
+    schema_version: int = 2
     type: NodeType
+    language: str = "zh"
     title: str
     content: str
     content_summary: str
     entity_tags: list[str]
     status: NodeStatus
+    origin: str = "user"
+    generation_depth: int = 0
     privacy_level: PrivacyLevel
+    quality_score: float = 0.5
+    value_score: float = 0.5
+    novelty_score: float = 0.5
+    topic_fit_score: float = 0.5
+    manual_override: bool = False
+    status_reason: str = ""
+    primary_source_id: str | None = None
+    source_count: int = 0
+    evidence_count: int = 0
     source_ids: list[str]
     material_refs: list[MaterialReference] = Field(default_factory=list)
     embedding_model: str
@@ -61,8 +110,19 @@ class NodeResponse(BaseModel):
     updated_at: datetime
     version: int
     created_by: str
+    updated_by: str | None = None
+    last_manual_edit_at: datetime | None = None
+    manual_edit_count: int = 0
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    topic_key: str | None = None
+    topic_aliases: list[str] = Field(default_factory=list)
+    member_count: int = 0
+    topic_stability: float = 0.5
+    induction_source: str | None = None
     layout_x: float | None = None
     layout_y: float | None = None
+    display_color: str | None = None
+    display_pinned: bool = False
 
 
 class RelationCreate(BaseModel):
@@ -79,7 +139,11 @@ class RelationCreate(BaseModel):
     evidence_support: float = Field(default=0.0, ge=0, le=1)
     graph_support: float = Field(default=0.0, ge=0, le=1)
     model_confidence: float = Field(default=0.0, ge=0, le=1)
-    score_version: str = "relation-score-v1"
+    contradiction_penalty: float = Field(default=0.0, ge=0, le=1)
+    score_version: str = "relation-score-v2"
+    calibration_version: str = "heuristic-v1"
+    origin: str = Field(default="manual", max_length=40)
+    manual_override: bool = False
     status: RelationStatus = RelationStatus.ACTIVE
 
     @model_validator(mode="after")
@@ -96,10 +160,14 @@ class RelationCreate(BaseModel):
 
 
 class RelationUpdate(BaseModel):
+    source_node_id: str | None = None
+    target_node_id: str | None = None
     relation_type: RelationType | None = None
     reason: str | None = Field(default=None, max_length=4000)
     evidence_refs: list[str] | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
+    manual_override: bool | None = None
+    origin: str | None = Field(default=None, max_length=40)
     expected_version: int = Field(ge=1)
     change_reason: str | None = Field(default=None, max_length=1000)
 
@@ -118,7 +186,11 @@ class RelationResponse(BaseModel):
     evidence_support: float = 0.0
     graph_support: float = 0.0
     model_confidence: float = 0.0
-    score_version: str = "relation-score-v1"
+    contradiction_penalty: float = 0.0
+    score_version: str = "relation-score-v2"
+    calibration_version: str = "heuristic-v1"
+    origin: str = "automatic"
+    manual_override: bool = False
     activity_weight: float
     evidence_refs: list[str]
     reason: str
@@ -181,5 +253,45 @@ class GovernanceDecision(BaseModel):
 
 
 class GovernancePending(BaseModel):
+    nodes: list[NodeResponse]
+    relations: list[RelationResponse]
+
+
+class NodeVersionResponse(BaseModel):
+    version_id: str
+    version: int
+    snapshot: dict[str, Any]
+    change_reason: str | None
+    created_by: str
+    created_at: datetime
+
+
+class NodeActivityResponse(BaseModel):
+    versions: list[NodeVersionResponse]
+    sources: list[dict[str, Any]]
+    tasks: list[dict[str, Any]]
+    reports: list[dict[str, Any]]
+
+
+class NodeRollbackRequest(BaseModel):
+    version_id: str
+    expected_version: int = Field(ge=1)
+    reason: str = Field(default="回滚节点版本", max_length=1000)
+
+
+class RelationVersionResponse(BaseModel):
+    version_id: str
+    version: int
+    snapshot: dict[str, Any]
+    change_reason: str | None
+    created_by: str
+    created_at: datetime
+
+
+class EvolutionFrame(BaseModel):
+    sequence: int
+    timestamp: datetime
+    event_type: str
+    summary: str
     nodes: list[NodeResponse]
     relations: list[RelationResponse]

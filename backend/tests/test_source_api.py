@@ -5,12 +5,18 @@ from pathlib import Path
 
 import pytest
 from app.api.deps import get_graph_store, get_session_factory
+from app.core.config import get_settings
 from app.main import app
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import Base
 from app.repositories.sql.session import get_db
 from app.services.auth_service import create_user
-from app.services.source_service import _materialize_media_refs
+from app.services.source_service import (
+    _clean_media_reference,
+    _dedupe_materialized_refs,
+    _materialize_media_refs,
+    _prefer_path_filename,
+)
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -18,7 +24,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 @pytest.fixture
 async def source_client(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[tuple[AsyncClient, Path]]:
+    monkeypatch.setattr(
+        get_settings(),
+        "source_background_processing_enabled",
+        True,
+    )
     sqlite_path = tmp_path / "source-api.db"
     graph_path = tmp_path / "source-graph.lbug"
     engine = create_async_engine(f"sqlite+aiosqlite:///{sqlite_path}")
@@ -269,3 +281,55 @@ async def test_qq_local_media_path_is_imported(
     assert len(refs[0]["object_id"]) == 64
     assert refs[0]["media_type"] == "video"
     assert refs[0]["mime_type"] == "video/mp4"
+
+
+async def test_qq_staged_attachment_with_mime_suffix_is_imported(
+    tmp_path: Path,
+) -> None:
+    media_root = tmp_path / ".openclaw" / "workspace" / "media"
+    media_root.mkdir(parents=True)
+    image_path = media_root / "input-photo.jpg"
+    image_path.write_bytes(b"\xff\xd8\xff" + b"image")
+    reference = f"{image_path} (image/jpeg)"
+
+    assert _clean_media_reference(reference) == str(image_path)
+    refs = await _materialize_media_refs(
+        [
+            {
+                "media_id": "photo-1",
+                "media_type": "image",
+                "filename": "photo.jpg",
+                "mime_type": "image/jpeg",
+                "temporary_ref": reference,
+            }
+        ],
+        allowed_root=media_root,
+    )
+
+    assert len(refs[0]["object_id"]) == 64
+    assert refs[0]["filename"] == "photo.jpg"
+    assert refs[0]["media_type"] == "image"
+
+
+def test_materialized_duplicate_prefers_complete_filename_and_type() -> None:
+    refs = _dedupe_materialized_refs(
+        [
+            {
+                "object_id": "a" * 64,
+                "filename": "photo.jpg",
+                "mime_type": "image/jpeg",
+                "media_type": "image",
+            },
+            {
+                "object_id": "a" * 64,
+                "filename": "jpeg)",
+                "mime_type": "application/octet-stream",
+                "media_type": "document",
+            },
+        ]
+    )
+
+    assert len(refs) == 1
+    assert refs[0]["filename"] == "photo.jpg"
+    assert refs[0]["media_type"] == "image"
+    assert _prefer_path_filename("jpeg)", "photo.jpg") == "photo.jpg"

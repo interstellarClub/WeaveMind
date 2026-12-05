@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -21,7 +22,9 @@ class DAGExecutor:
 
     async def run(self, initial: dict[str, Any]) -> dict[str, Any]:
         outputs = dict(initial)
-        completed: set[str] = set()
+        completed = {
+            step.key for step in self.steps if step.key in outputs
+        }
         while len(completed) < len(self.steps):
             ready = [
                 step
@@ -31,8 +34,10 @@ class DAGExecutor:
             ]
             if not ready:
                 raise RuntimeError("workflow contains a dependency cycle")
-            for step in ready:
-                result = await self.runners[step.key](outputs)
+            results = await asyncio.gather(
+                *[self.runners[step.key](dict(outputs)) for step in ready]
+            )
+            for step, result in zip(ready, results, strict=True):
                 outputs[step.key] = result
                 completed.add(step.key)
         return outputs

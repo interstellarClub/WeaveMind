@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -7,17 +9,22 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.integrations.openclaw.protocol import QQChannelEvent
 from app.repositories.sql.models import (
     ChannelAccount,
     IngestionRun,
+    Job,
     OutboxMessage,
     PairingCode,
     SourceRecord,
     User,
 )
 from app.schemas.integration import PairingCodeResponse, QQStatusResponse
+from app.services.audit_service import write_audit
+
+_OUTBOX_CLAIM_LOCK = asyncio.Lock()
 
 
 def _code_hash(code: str) -> str:
@@ -84,12 +91,31 @@ class IntegrationService:
         if account is None:
             raise AppError(404, "binding_not_found", "QQ 绑定不存在")
         account.status = "revoked"
+        await write_audit(
+            self.db,
+            actor_id=user.id,
+            action="qq.binding.revoked",
+            entity_type="channel_account",
+            entity_id=account.id,
+            after_ref={"status": "revoked"},
+        )
         await self.db.commit()
 
     async def handle_qq_event(
         self,
         event: QQChannelEvent,
     ) -> QQEventResult:
+        event_text = _clean_qq_user_text(event.text)
+        settings = get_settings()
+        if (
+            event.conversation_type == "group"
+            and event.conversation_id not in settings.qq_allowed_groups
+        ):
+            raise AppError(
+                403,
+                "qq_group_not_allowed",
+                "QQ 群聊默认关闭，请在白名单中显式配置群 ID",
+            )
         account = await self.db.scalar(
             select(ChannelAccount).where(
                 ChannelAccount.channel == "qq",
@@ -134,12 +160,12 @@ class IntegrationService:
             attachment.model_dump(mode="json") for attachment in event.attachments
         ]
         pending_sources: list[tuple[SourceRecord, IngestionRun]] = []
-        if not event.attachments and event.text.strip():
+        if not event.attachments and event_text.strip():
             pending_sources = await self._claim_pending_media(user.id, event)
             for pending_source, _pending_run in pending_sources:
                 media_refs.extend(pending_source.media_refs)
 
-        if media_refs and not event.text.strip():
+        if media_refs and not event_text.strip():
             source = SourceRecord(
                 user_id=user.id,
                 channel="qq",
@@ -162,18 +188,6 @@ class IntegrationService:
             await self.db.flush()
             run = IngestionRun(source_id=source.id, status="awaiting_label")
             self.db.add(run)
-            self.db.add(
-                OutboxMessage(
-                    channel="qq",
-                    recipient=event.sender_open_id,
-                    payload_json={
-                        "type": "media.awaiting_label",
-                        "text": "媒体已保存。请发送一条文字或语音，作为这批资产的标签。",
-                        "source_id": source.id,
-                    },
-                    idempotency_key=f"qq-media-awaiting-{event.event_id}",
-                )
-            )
             await self.db.commit()
             return QQEventResult(source=source, run=run, user=user)
 
@@ -185,7 +199,7 @@ class IntegrationService:
                 f"{event.account_id}:{event.event_id}".encode()
             ).hexdigest(),
             media_refs=media_refs,
-            raw_text=event.text.strip(),
+            raw_text=event_text.strip(),
             channel_metadata={
                 "privacy_level": "L1",
                 "sender_open_id": event.sender_open_id,
@@ -199,6 +213,20 @@ class IntegrationService:
         await self.db.flush()
         run = IngestionRun(source_id=source.id, status="queued")
         self.db.add(run)
+        await self.db.flush()
+        self.db.add(
+            Job(
+                user_id=user.id,
+                type="source_ingest",
+                status="queued",
+                priority=100,
+                payload_json={
+                    "source_id": source.id,
+                    "run_id": run.id,
+                },
+                idempotency_key=f"source-ingest-{source.id}-{run.id}",
+            )
+        )
         self.db.add(
             OutboxMessage(
                 channel="qq",
@@ -247,7 +275,7 @@ class IntegrationService:
         return claimed
 
     async def _try_bind(self, event: QQChannelEvent) -> ChannelAccount | None:
-        normalized = event.text.strip().upper()
+        normalized = _clean_qq_user_text(event.text).strip().upper()
         pairing = await self.db.scalar(
             select(PairingCode).where(PairingCode.code_hash == _code_hash(normalized))
         )
@@ -267,6 +295,19 @@ class IntegrationService:
             status="active",
         )
         self.db.add(account)
+        await self.db.flush()
+        await write_audit(
+            self.db,
+            actor_id=pairing.user_id,
+            action="qq.binding.created",
+            entity_type="channel_account",
+            entity_id=account.id,
+            after_ref={
+                "channel": "qq",
+                "account_id": event.account_id,
+                "external_user_id": event.sender_open_id,
+            },
+        )
         self.db.add(
             OutboxMessage(
                 channel="qq",
@@ -284,24 +325,28 @@ class IntegrationService:
         worker_id: str,
         limit: int = 20,
     ) -> list[OutboxMessage]:
-        now = datetime.now(UTC)
-        rows = (
-            await self.db.scalars(
-                select(OutboxMessage)
-                .where(
-                    OutboxMessage.status.in_(["pending", "sending"]),
-                    (OutboxMessage.lease_until.is_(None)) | (OutboxMessage.lease_until < now),
+        async with _OUTBOX_CLAIM_LOCK:
+            now = datetime.now(UTC)
+            rows = (
+                await self.db.scalars(
+                    select(OutboxMessage)
+                    .where(
+                        OutboxMessage.status.in_(["pending", "sending"]),
+                        (
+                            OutboxMessage.lease_until.is_(None)
+                        )
+                        | (OutboxMessage.lease_until < now),
+                    )
+                    .order_by(OutboxMessage.created_at)
+                    .limit(limit)
                 )
-                .order_by(OutboxMessage.created_at)
-                .limit(limit)
-            )
-        ).all()
-        for row in rows:
-            row.status = "sending"
-            row.lease_owner = worker_id
-            row.lease_until = now + timedelta(seconds=30)
-        await self.db.commit()
-        return list(rows)
+            ).all()
+            for row in rows:
+                row.status = "sending"
+                row.lease_owner = worker_id
+                row.lease_until = now + timedelta(seconds=30)
+            await self.db.commit()
+            return list(rows)
 
     async def acknowledge_outbox(
         self,
@@ -320,7 +365,14 @@ class IntegrationService:
             row.sent_at = datetime.now(UTC)
         else:
             row.retry_count += 1
-            row.status = "pending"
+            if row.retry_count >= 8:
+                row.status = "dead_letter"
+            else:
+                row.status = "pending"
+                delay_seconds = min(3600, 5 * (2 ** max(row.retry_count - 1, 0)))
+                row.lease_until = datetime.now(UTC) + timedelta(
+                    seconds=delay_seconds
+                )
             row.payload_json = {**row.payload_json, "last_error": error}
         await self.db.commit()
 
@@ -333,3 +385,13 @@ class IntegrationService:
             "payload": message.payload_json,
             "retry_count": message.retry_count,
         }
+
+
+def _clean_qq_user_text(text: str) -> str:
+    return re.sub(
+        r"^\s*\[(?:Image|Audio|Video|File|Document) attachment not analyzed:"
+        r"[^\r\n]*$",
+        "",
+        text,
+        flags=re.IGNORECASE | re.MULTILINE,
+    ).strip()

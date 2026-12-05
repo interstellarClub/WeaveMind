@@ -1,0 +1,2131 @@
+{
+  "meta": {
+    "dataset_id": "weavemind-demo-2026-12-05",
+    "version": "1.0",
+    "generated_at": "2026-12-05T11:00:00+08:00",
+    "scenario_zh": "个人知识管理：主动发现矛盾与融合机会",
+    "scenario_en": "Personal knowledge management: surfacing contradictions and fusion opportunities",
+    "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+    "owner_name": "演示用户 / Demo Owner",
+    "note_zh": "所有 ID 以 demo_ 开头，便于导入后识别与清理；分数由项目真实评分函数生成。",
+    "note_en": "All IDs begin with demo_ for easy identification and cleanup; scores come from the project's real scoring functions.",
+    "counts": {
+      "nodes": 12,
+      "relations": 12,
+      "topics": 3,
+      "sources": 5,
+      "materials": 3,
+      "tasks": 5,
+      "reports": 2,
+      "events": 17,
+      "growth_suppressions": 4,
+      "commitments": 2,
+      "qq_messages": 6
+    }
+  },
+  "nodes": [
+    {
+      "node_id": "demo_topic_knowledge",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "TopicRoot",
+      "language": "zh",
+      "title": "个人知识管理",
+      "title_en": "Personal knowledge management",
+      "content": "围绕灵感捕获、组织、关联和复用形成的长期知识资产主题。",
+      "content_en": "A long-term topic about capturing, organizing, linking and reusing personal knowledge assets.",
+      "content_summary": "知识组织与主动关联的稳定主题锚点。",
+      "entity_tags": [
+        "知识管理",
+        "关系发现"
+      ],
+      "status": "active",
+      "origin": "ai",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.88,
+      "value_score": 0.86,
+      "novelty_score": 0.54,
+      "topic_fit_score": 0.98,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": null,
+      "source_count": 0,
+      "evidence_count": 0,
+      "source_ids": [],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "854b802ede4109fd8a0f0dbc251eb8d3e16c4cfdc9f2ebb8923fb46c7509f74b",
+      "simhash64": -6654863944117168666,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:01:00+08:00",
+      "updated_at": "2026-12-05T09:05:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": "personal-knowledge-management",
+      "topic_aliases": [
+        "PKM",
+        "知识管理"
+      ],
+      "member_count": 6,
+      "topic_stability": 0.91,
+      "induction_source": "ai",
+      "layout_x": -320,
+      "layout_y": -40,
+      "display_color": "#7c6cff",
+      "display_pinned": true
+    },
+    {
+      "node_id": "demo_topic_relation",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "TopicRoot",
+      "language": "zh",
+      "title": "关系质量",
+      "title_en": "Relation quality",
+      "content": "关系评分、置信度校准、证据支持与质量门控的主题。",
+      "content_en": "A topic about relation scoring, calibrated confidence, evidence support and quality gates.",
+      "content_summary": "可解释评分与自动准入的机制主题。",
+      "entity_tags": [
+        "关系发现",
+        "证据"
+      ],
+      "status": "active",
+      "origin": "ai",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.91,
+      "value_score": 0.89,
+      "novelty_score": 0.62,
+      "topic_fit_score": 0.97,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": null,
+      "source_count": 0,
+      "evidence_count": 0,
+      "source_ids": [],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "c3a07d6762e2390028bea736c311f4d8592558d201147ed56162a2dd85d1b84e",
+      "simhash64": 5836453957991346170,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:02:00+08:00",
+      "updated_at": "2026-12-05T09:06:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": "relation-quality",
+      "topic_aliases": [
+        "评分质量",
+        "关系评分"
+      ],
+      "member_count": 4,
+      "topic_stability": 0.86,
+      "induction_source": "ai",
+      "layout_x": 300,
+      "layout_y": -190,
+      "display_color": "#2f9e8f",
+      "display_pinned": true
+    },
+    {
+      "node_id": "demo_topic_agent",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "TopicRoot",
+      "language": "zh",
+      "title": "多智能体协作",
+      "title_en": "Multi-agent collaboration",
+      "content": "角色化 Agent 分工、并行 DAG 与证据回传构成的协作主题。",
+      "content_en": "A topic about role-based agents, parallel DAGs and evidence feedback loops.",
+      "content_summary": "把灵感推进到研究与方案的协作机制主题。",
+      "entity_tags": [
+        "多智能体",
+        "知识管理"
+      ],
+      "status": "active",
+      "origin": "ai",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.84,
+      "value_score": 0.87,
+      "novelty_score": 0.71,
+      "topic_fit_score": 0.95,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": null,
+      "source_count": 0,
+      "evidence_count": 0,
+      "source_ids": [],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "620816b2c71e5a7c7cf8c722f82a223ba018735d8e810cbc98bea56e399bccf3",
+      "simhash64": -3488602466626368846,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:03:00+08:00",
+      "updated_at": "2026-12-05T09:07:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": "multi-agent-collaboration",
+      "topic_aliases": [
+        "Agent 协作",
+        "智能体"
+      ],
+      "member_count": 3,
+      "topic_stability": 0.79,
+      "induction_source": "ai",
+      "layout_x": 330,
+      "layout_y": 170,
+      "display_color": "#d9873b",
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_inspiration",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Inspiration",
+      "language": "zh",
+      "title": "知识库应主动发现矛盾",
+      "title_en": "A knowledge base should surface contradictions",
+      "content": "个人知识管理不应该只是分类，而应该主动发现想法之间的冲突与融合机会，并保留判断依据。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Personal knowledge management should not stop at classification. It should actively surface conflicts and fusion opportunities between ideas while preserving the evidence behind each judgement.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "新灵感：主动发现冲突与融合机会。",
+      "entity_tags": [
+        "知识管理",
+        "关系发现"
+      ],
+      "status": "active",
+      "origin": "qq",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.82,
+      "value_score": 0.88,
+      "novelty_score": 0.74,
+      "topic_fit_score": 0.91,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_text_001",
+      "source_count": 1,
+      "evidence_count": 2,
+      "source_ids": [
+        "demo_src_text_001"
+      ],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "6a4e4eb85ea0ac9b21035c992cbb40a3b692f93b386584ba967a82f2b38f1391",
+      "simhash64": 796358331705774004,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:05:00+08:00",
+      "updated_at": "2026-12-05T09:09:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": -120,
+      "layout_y": -120,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_viewpoint",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Viewpoint",
+      "language": "zh",
+      "title": "分类不等于理解",
+      "title_en": "Classification is not understanding",
+      "content": "单纯分类知识无法解释观点之间的因果和张力；目录结构只回答放在哪里，不回答为什么相关。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Classifying notes cannot explain causal or tension relations between viewpoints. A folder answers where an item belongs, not why two ideas are related.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "观点：分类只能组织，不能解释。",
+      "entity_tags": [
+        "知识管理",
+        "分类"
+      ],
+      "status": "active",
+      "origin": "user",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.79,
+      "value_score": 0.81,
+      "novelty_score": 0.58,
+      "topic_fit_score": 0.88,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_text_001",
+      "source_count": 1,
+      "evidence_count": 1,
+      "source_ids": [
+        "demo_src_text_001"
+      ],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "28075413f10aa397e3c2b7e6f7051ae07ac4e79bde83e7ce9fc78bbfad82700b",
+      "simhash64": 6010188112470408928,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:09:00+08:00",
+      "updated_at": "2026-12-05T09:13:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": -240,
+      "layout_y": 80,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_thought",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Thought",
+      "language": "zh",
+      "title": "关系需要可解释评分",
+      "title_en": "Relations need explainable scores",
+      "content": "自动关系需要关联度、置信度和证据支持指标；分数拆解必须可审计，不能只给一个黑箱结论。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Automatic relations need association, confidence and evidence-support metrics. The score breakdown must be auditable rather than a black-box verdict.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "思考：评分可解释才可信任。",
+      "entity_tags": [
+        "关系发现",
+        "证据",
+        "知识管理"
+      ],
+      "status": "active",
+      "origin": "user",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.9,
+      "value_score": 0.84,
+      "novelty_score": 0.63,
+      "topic_fit_score": 0.94,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_audio_004",
+      "source_count": 2,
+      "evidence_count": 3,
+      "source_ids": [
+        "demo_src_audio_004",
+        "demo_src_text_001"
+      ],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "56c3ec455e0a743be447305c45b328c15d2451a3624f48961324713854e4c958",
+      "simhash64": 729081740617715558,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:13:00+08:00",
+      "updated_at": "2026-12-05T09:17:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": 90,
+      "layout_y": -80,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_fusion",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Idea",
+      "language": "zh",
+      "title": "张力—互补双通道看板",
+      "title_en": "A tension-complementarity dual channel board",
+      "content": "用互补关系推荐组合方向，用张力关系提醒取舍条件；两个通道共享同一份证据快照与评分拆解。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Use complementary relations to recommend combinations and tension relations to surface trade-offs. Both channels share one evidence snapshot and score breakdown.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "创意：把互补与张力分成两条决策通道。",
+      "entity_tags": [
+        "知识管理",
+        "多智能体"
+      ],
+      "status": "active",
+      "origin": "ai",
+      "generation_depth": 1,
+      "privacy_level": "L1",
+      "quality_score": 0.86,
+      "value_score": 0.92,
+      "novelty_score": 0.81,
+      "topic_fit_score": 0.89,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_text_001",
+      "source_count": 2,
+      "evidence_count": 4,
+      "source_ids": [
+        "demo_src_text_001",
+        "demo_src_pdf_002"
+      ],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "b2dceff628a0461beef2ead0afddc5cb3baeb8d45e7561736eb59660905044ee",
+      "simhash64": -8953311591861170202,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:22:00+08:00",
+      "updated_at": "2026-12-05T09:26:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": 90,
+      "layout_y": 90,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_agent",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Idea",
+      "language": "zh",
+      "title": "角色化 Agent 分工",
+      "title_en": "Role-based agent division of labour",
+      "content": "由 Planner、Retriever、Critic、Synthesizer 分阶段执行，任务步骤并行但写回图谱前统一过门控。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Planner, Retriever, Critic and Synthesizer execute in stages. Steps run in parallel, but all writes pass one admission gate before reaching the graph.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "创意：角色化分工并保证写回受控。",
+      "entity_tags": [
+        "多智能体",
+        "知识管理"
+      ],
+      "status": "active",
+      "origin": "ai",
+      "generation_depth": 1,
+      "privacy_level": "L1",
+      "quality_score": 0.83,
+      "value_score": 0.85,
+      "novelty_score": 0.69,
+      "topic_fit_score": 0.92,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_pdf_002",
+      "source_count": 1,
+      "evidence_count": 2,
+      "source_ids": [
+        "demo_src_pdf_002"
+      ],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "8c20098d79d283148a866d1f729d4aba484092ff67ec4ffd0801e14b684ea698",
+      "simhash64": 5404990848482774930,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:26:00+08:00",
+      "updated_at": "2026-12-05T09:30:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": 300,
+      "layout_y": 80,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_limit",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Viewpoint",
+      "language": "zh",
+      "title": "自动生成会稀释图谱质量",
+      "title_en": "Automatic growth can dilute graph quality",
+      "content": "如果没有预算、冷却和质量门控，自动生成的节点越多，检索噪音越大，长期图谱反而更难用。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Without budgets, cooldowns and quality gates, more automatically generated nodes create more retrieval noise and make the long-term graph harder to use.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "观点：生长必须有边界。",
+      "entity_tags": [
+        "知识管理",
+        "质量控制"
+      ],
+      "status": "active",
+      "origin": "user",
+      "generation_depth": 0,
+      "privacy_level": "L2",
+      "quality_score": 0.81,
+      "value_score": 0.78,
+      "novelty_score": 0.52,
+      "topic_fit_score": 0.86,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": null,
+      "source_count": 0,
+      "evidence_count": 1,
+      "source_ids": [],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "f010e5aaef116cae9293a4965d4ab59d798ba81d12bf6864c080c62c7f3320d7",
+      "simhash64": 4893554813493396648,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:30:00+08:00",
+      "updated_at": "2026-12-05T09:34:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": -330,
+      "layout_y": -180,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_reference",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Reference",
+      "language": "zh",
+      "title": "《关系评分与证据回路》阅读笔记",
+      "title_en": "Reading notes on relation scoring and evidence loops",
+      "content": "来源文档摘录：关系判断应同时给出类型、理由、证据引用和分数拆解，并保留评分算法版本。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Source excerpt: a relation judgement should provide type, rationale, evidence citations and a score breakdown, together with the scoring algorithm version.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "资料：外部证据与评分版本要求。",
+      "entity_tags": [
+        "关系发现",
+        "证据",
+        "知识管理"
+      ],
+      "status": "active",
+      "origin": "upload",
+      "generation_depth": 0,
+      "privacy_level": "L1",
+      "quality_score": 0.76,
+      "value_score": 0.72,
+      "novelty_score": 0.44,
+      "topic_fit_score": 0.93,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_pdf_002",
+      "source_count": 1,
+      "evidence_count": 5,
+      "source_ids": [
+        "demo_src_pdf_002"
+      ],
+      "material_ids": [
+        "demo_mat_pdf_002"
+      ],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "3a7a9337dace85eadfeebdc54408f3ac5f2380b2f78cad880f61c254fd456d21",
+      "simhash64": 841390176866977574,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:16:00+08:00",
+      "updated_at": "2026-12-05T09:20:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": 250,
+      "layout_y": -100,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_action",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Idea",
+      "language": "zh",
+      "title": "每周一次矛盾复盘",
+      "title_en": "A weekly contradiction review",
+      "content": "把研究结论转成每周一次的复盘动作：挑出三条张力关系，记录取舍结论和下一步验证。知识管理需要主动发现关系、证据与取舍条件。",
+      "content_en": "Turn research conclusions into a weekly review: pick three tension relations, record the trade-off decision and the next validation step.Knowledge management needs to surface relations, evidence and trade-offs.",
+      "content_summary": "行动方案：周期性复盘张力关系。",
+      "entity_tags": [
+        "知识管理",
+        "行动"
+      ],
+      "status": "active",
+      "origin": "ai",
+      "generation_depth": 2,
+      "privacy_level": "L1",
+      "quality_score": 0.8,
+      "value_score": 0.88,
+      "novelty_score": 0.61,
+      "topic_fit_score": 0.84,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": "demo_src_text_001",
+      "source_count": 1,
+      "evidence_count": 2,
+      "source_ids": [
+        "demo_src_text_001"
+      ],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "31338a4a7f53dc24e20a5cb2037c1c8f7a74d883eaed4b65a9dc2c3012f178c1",
+      "simhash64": 1994103667708528628,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:38:00+08:00",
+      "updated_at": "2026-12-05T09:42:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": -150,
+      "layout_y": 210,
+      "display_color": null,
+      "display_pinned": false
+    },
+    {
+      "node_id": "demo_node_privacy",
+      "owner_id": "usr_3c07ce4f41524c1493cc13ca2698b032",
+      "schema_version": 2,
+      "type": "Thought",
+      "language": "zh",
+      "title": "L3 内容必须留在本地",
+      "title_en": "L3 content must stay local",
+      "content": "标记为禁止外传的内容不进入外部模型上下文，也不应出现在跨主题 Agent 检索结果里。知识管理需要主动发现关系、证据与取舍条件。跨主题检索必须遵守本地约束与人工控制。",
+      "content_en": "Content marked as local-only must not enter external model contexts or cross-topic agent retrieval results.Knowledge management needs to surface relations, evidence and trade-offs. Cross-topic retrieval must respect local-only constraints and human control.",
+      "content_summary": "约束：L3 隐私等级优先于任务便利。",
+      "entity_tags": [
+        "隐私",
+        "知识管理"
+      ],
+      "status": "active",
+      "origin": "user",
+      "generation_depth": 0,
+      "privacy_level": "L3",
+      "quality_score": 0.95,
+      "value_score": 0.9,
+      "novelty_score": 0.56,
+      "topic_fit_score": 0.87,
+      "manual_override": false,
+      "status_reason": "",
+      "primary_source_id": null,
+      "source_count": 0,
+      "evidence_count": 1,
+      "source_ids": [],
+      "material_ids": [],
+      "material_refs": [],
+      "embedding_model": "local-hash-64-v1",
+      "content_hash": "9f9c553242b64db6a3b10434dc11371d13b3440008b9f54e3c1fbc81515b7478",
+      "simhash64": -3179969208260929074,
+      "fingerprint_version": "fp-v1",
+      "created_at": "2026-12-05T09:42:00+08:00",
+      "updated_at": "2026-12-05T09:46:00+08:00",
+      "version": 1,
+      "created_by": "demo.owner",
+      "updated_by": null,
+      "last_manual_edit_at": null,
+      "manual_edit_count": 0,
+      "attributes": {
+        "scenario": "knowledge-graph-contradiction"
+      },
+      "topic_key": null,
+      "topic_aliases": [],
+      "member_count": 0,
+      "topic_stability": 0.5,
+      "induction_source": null,
+      "layout_x": -300,
+      "layout_y": 230,
+      "display_color": null,
+      "display_pinned": false
+    }
+  ],
+  "relations": [
+    {
+      "relation_id": "demo_rel_001",
+      "source_node_id": "demo_node_inspiration",
+      "target_node_id": "demo_node_viewpoint",
+      "relation_type": "complementary",
+      "status": "active",
+      "confidence": 0.9957,
+      "association_score": 0.6335,
+      "semantic_similarity": 0.613,
+      "lexical_similarity": 0.2326,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 1.0,
+      "graph_support": 1.0,
+      "model_confidence": 0.86,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_001"
+      ],
+      "reason": "两者分别提出主动发现与分类局限，组合后形成完整问题定义。",
+      "reason_en": "Together they define the problem: active discovery plus the limits of classification.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:11:00+08:00",
+      "updated_at": "2026-12-05T09:12:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_002",
+      "source_node_id": "demo_node_inspiration",
+      "target_node_id": "demo_node_thought",
+      "relation_type": "similar",
+      "status": "active",
+      "confidence": 0.9927,
+      "association_score": 0.6755,
+      "semantic_similarity": 0.7118,
+      "lexical_similarity": 0.2,
+      "topic_cohesion": 0.6667,
+      "evidence_support": 0.5,
+      "graph_support": 1.0,
+      "model_confidence": 0.82,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_002"
+      ],
+      "reason": "都要求系统给出可追溯的判断依据而非静态分类。",
+      "reason_en": "Both demand traceable judgement rather than static classification.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:12:00+08:00",
+      "updated_at": "2026-12-05T09:13:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_003",
+      "source_node_id": "demo_node_viewpoint",
+      "target_node_id": "demo_node_thought",
+      "relation_type": "supports",
+      "status": "active",
+      "confidence": 0.9824,
+      "association_score": 0.5604,
+      "semantic_similarity": 0.6382,
+      "lexical_similarity": 0.2,
+      "topic_cohesion": 0.25,
+      "evidence_support": 0.5,
+      "graph_support": 1.0,
+      "model_confidence": 0.78,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_003"
+      ],
+      "reason": "分类无法解释关系，因此需要可解释评分作为补救机制。",
+      "reason_en": "Since classification cannot explain relations, explainable scoring becomes the remedy.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:13:00+08:00",
+      "updated_at": "2026-12-05T09:14:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_004",
+      "source_node_id": "demo_node_inspiration",
+      "target_node_id": "demo_node_fusion",
+      "relation_type": "complementary",
+      "status": "active",
+      "confidence": 0.9897,
+      "association_score": 0.5962,
+      "semantic_similarity": 0.633,
+      "lexical_similarity": 0.2,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 0.5,
+      "graph_support": 1.0,
+      "model_confidence": 0.92,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_004"
+      ],
+      "reason": "灵感提出目标，双通道看板给出实现结构，两者互补。",
+      "reason_en": "The inspiration states the goal and the dual-channel board supplies the structure; they are complementary.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:14:00+08:00",
+      "updated_at": "2026-12-05T09:15:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_005",
+      "source_node_id": "demo_node_thought",
+      "target_node_id": "demo_node_fusion",
+      "relation_type": "supports",
+      "status": "active",
+      "confidence": 0.9817,
+      "association_score": 0.5758,
+      "semantic_similarity": 0.6931,
+      "lexical_similarity": 0.2235,
+      "topic_cohesion": 0.25,
+      "evidence_support": 0.3333,
+      "graph_support": 1.0,
+      "model_confidence": 0.85,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_005"
+      ],
+      "reason": "评分拆解为双通道决策提供可审计依据。",
+      "reason_en": "Score breakdowns provide auditable evidence for both channels.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:15:00+08:00",
+      "updated_at": "2026-12-05T09:16:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_006",
+      "source_node_id": "demo_node_agent",
+      "target_node_id": "demo_node_fusion",
+      "relation_type": "fusible",
+      "status": "active",
+      "confidence": 0.9973,
+      "association_score": 0.7347,
+      "semantic_similarity": 0.662,
+      "lexical_similarity": 0.2099,
+      "topic_cohesion": 1.0,
+      "evidence_support": 0.5,
+      "graph_support": 1.0,
+      "model_confidence": 0.88,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_006"
+      ],
+      "reason": "角色化分工可以承载双通道看板的执行流程。",
+      "reason_en": "Role-based agents can execute the dual-channel board workflow.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:16:00+08:00",
+      "updated_at": "2026-12-05T09:17:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_007",
+      "source_node_id": "demo_node_limit",
+      "target_node_id": "demo_node_fusion",
+      "relation_type": "tension",
+      "status": "active",
+      "confidence": 0.947,
+      "association_score": 0.4207,
+      "semantic_similarity": 0.5713,
+      "lexical_similarity": 0.191,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 0.0,
+      "graph_support": 0.0,
+      "model_confidence": 0.9,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_007"
+      ],
+      "reason": "自动增长的便利与图谱质量边界之间存在取舍。",
+      "reason_en": "A trade-off exists between growth convenience and graph quality.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:17:00+08:00",
+      "updated_at": "2026-12-05T09:18:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_008",
+      "source_node_id": "demo_node_reference",
+      "target_node_id": "demo_node_thought",
+      "relation_type": "derived_from",
+      "status": "active",
+      "confidence": 0.9824,
+      "association_score": 0.6691,
+      "semantic_similarity": 0.6591,
+      "lexical_similarity": 0.2442,
+      "topic_cohesion": 1.0,
+      "evidence_support": 0.0,
+      "graph_support": 1.0,
+      "model_confidence": 0.76,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_008"
+      ],
+      "reason": "可解释评分的要求来自外部阅读材料的明确摘录。",
+      "reason_en": "The scoring requirement comes from an explicit source excerpt.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:18:00+08:00",
+      "updated_at": "2026-12-05T09:19:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_009",
+      "source_node_id": "demo_node_action",
+      "target_node_id": "demo_node_inspiration",
+      "relation_type": "evolves_to",
+      "status": "active",
+      "confidence": 0.9956,
+      "association_score": 0.6468,
+      "semantic_similarity": 0.6762,
+      "lexical_similarity": 0.2195,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 1.0,
+      "graph_support": 1.0,
+      "model_confidence": 0.81,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_009"
+      ],
+      "reason": "从问题定义演进到周期性验证动作。",
+      "reason_en": "The problem definition evolves into a recurring validation action.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:19:00+08:00",
+      "updated_at": "2026-12-05T09:20:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_010",
+      "source_node_id": "demo_node_privacy",
+      "target_node_id": "demo_node_agent",
+      "relation_type": "tension",
+      "status": "active",
+      "confidence": 0.9163,
+      "association_score": 0.4054,
+      "semantic_similarity": 0.6056,
+      "lexical_similarity": 0.1875,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 0.0,
+      "graph_support": 0.0,
+      "model_confidence": 0.72,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_010"
+      ],
+      "reason": "跨主题 Agent 检索与 L3 本地约束存在冲突条件。",
+      "reason_en": "Cross-topic agent retrieval conflicts with the L3 local-only constraint.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:20:00+08:00",
+      "updated_at": "2026-12-05T09:21:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_011",
+      "source_node_id": "demo_node_viewpoint",
+      "target_node_id": "demo_node_limit",
+      "relation_type": "similar",
+      "status": "active",
+      "confidence": 0.9386,
+      "association_score": 0.432,
+      "semantic_similarity": 0.6486,
+      "lexical_similarity": 0.1828,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 0.0,
+      "graph_support": 0.0,
+      "model_confidence": 0.8,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "automatic",
+      "manual_override": false,
+      "activity_weight": 0.9,
+      "evidence_refs": [
+        "demo_snapshot_011"
+      ],
+      "reason": "两者都强调知识系统的结构边界会限制理解能力。",
+      "reason_en": "Both stress that structural boundaries limit understanding.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:21:00+08:00",
+      "updated_at": "2026-12-05T09:22:00+08:00",
+      "version": 1
+    },
+    {
+      "relation_id": "demo_rel_012",
+      "source_node_id": "demo_node_inspiration",
+      "target_node_id": "demo_node_action",
+      "relation_type": "supersedes",
+      "status": "archived",
+      "confidence": 0.993,
+      "association_score": 0.6243,
+      "semantic_similarity": 0.6762,
+      "lexical_similarity": 0.2195,
+      "topic_cohesion": 0.3333,
+      "evidence_support": 1.0,
+      "graph_support": 1.0,
+      "model_confidence": 0.66,
+      "contradiction_penalty": 0.2,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "origin": "manual",
+      "manual_override": true,
+      "activity_weight": 0.3,
+      "evidence_refs": [
+        "demo_snapshot_012"
+      ],
+      "reason": "早期泛化想法已被更具体的复盘方案取代。",
+      "reason_en": "An early broad idea was superseded by a concrete review plan.",
+      "gate_passed": true,
+      "created_by": "demo.owner",
+      "created_at": "2026-12-05T09:22:00+08:00",
+      "updated_at": "2026-12-05T09:23:00+08:00",
+      "version": 1
+    }
+  ],
+  "topic_memberships": [
+    {
+      "node_id": "demo_node_inspiration",
+      "topic_id": "demo_topic_knowledge",
+      "membership_role": "primary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_viewpoint",
+      "topic_id": "demo_topic_knowledge",
+      "membership_role": "primary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_thought",
+      "topic_id": "demo_topic_relation",
+      "membership_role": "primary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_fusion",
+      "topic_id": "demo_topic_knowledge",
+      "membership_role": "primary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_fusion",
+      "topic_id": "demo_topic_agent",
+      "membership_role": "secondary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_agent",
+      "topic_id": "demo_topic_agent",
+      "membership_role": "primary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_limit",
+      "topic_id": "demo_topic_knowledge",
+      "membership_role": "secondary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_reference",
+      "topic_id": "demo_topic_relation",
+      "membership_role": "primary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_action",
+      "topic_id": "demo_topic_knowledge",
+      "membership_role": "secondary",
+      "relation_type": "topic_membership"
+    },
+    {
+      "node_id": "demo_node_privacy",
+      "topic_id": "demo_topic_knowledge",
+      "membership_role": "secondary",
+      "relation_type": "topic_membership"
+    }
+  ],
+  "sources": [
+    {
+      "id": "demo_src_text_001",
+      "channel": "qq",
+      "raw_text": "个人知识管理不应该只是分类，而应该主动发现想法之间的冲突与融合机会。",
+      "privacy_level": "L1",
+      "received_at": "2026-12-05T09:04:00+08:00",
+      "latest_run": {
+        "status": "succeeded",
+        "pipeline_version": "ingest-v2"
+      },
+      "produced_nodes": [
+        "demo_node_inspiration",
+        "demo_node_viewpoint"
+      ]
+    },
+    {
+      "id": "demo_src_pdf_002",
+      "channel": "upload",
+      "raw_text": "多智能体协作中的角色分工、证据引用与评分版本要求（PDF 抽取文本）。",
+      "privacy_level": "L1",
+      "received_at": "2026-12-05T09:15:00+08:00",
+      "latest_run": {
+        "status": "succeeded",
+        "pipeline_version": "ingest-v2"
+      },
+      "produced_nodes": [
+        "demo_node_reference",
+        "demo_node_agent"
+      ]
+    },
+    {
+      "id": "demo_src_image_003",
+      "channel": "qq",
+      "raw_text": "",
+      "privacy_level": "L2",
+      "received_at": "2026-12-05T09:18:00+08:00",
+      "latest_run": {
+        "status": "awaiting_label",
+        "pipeline_version": "ingest-v2"
+      },
+      "produced_nodes": []
+    },
+    {
+      "id": "demo_src_audio_004",
+      "channel": "qq",
+      "raw_text": "关系评分必须可解释，分数拆解要能追溯到证据。",
+      "privacy_level": "L1",
+      "received_at": "2026-12-05T09:12:00+08:00",
+      "latest_run": {
+        "status": "succeeded",
+        "pipeline_version": "asr-v1"
+      },
+      "produced_nodes": [
+        "demo_node_thought"
+      ]
+    },
+    {
+      "id": "demo_src_near_dup_005",
+      "channel": "web",
+      "raw_text": "个人知识管理不该只是分类，还应主动发现想法之间的冲突和融合机会。",
+      "privacy_level": "L1",
+      "received_at": "2026-12-05T09:20:00+08:00",
+      "latest_run": {
+        "status": "deduplicated",
+        "pipeline_version": "ingest-v2"
+      },
+      "produced_nodes": [],
+      "dedup_result": "SimHash 近似命中，复用 demo_node_inspiration 并补充来源"
+    }
+  ],
+  "materials": [
+    {
+      "material_id": "demo_mat_image_003",
+      "source_id": "demo_src_image_003",
+      "filename": "whiteboard_sketch.png",
+      "mime_type": "image/png",
+      "detected_mime": "image/png",
+      "media_type": "image",
+      "size": 284160,
+      "scan_status": "clean",
+      "url": "/api/v1/materials/demo_mat_image_003/download",
+      "note_zh": "白板照片：矛盾与互补两条通道",
+      "note_en": "Whiteboard sketch: the two channels"
+    },
+    {
+      "material_id": "demo_mat_audio_004",
+      "source_id": "demo_src_audio_004",
+      "filename": "relation_score_note.ogg",
+      "mime_type": "audio/ogg",
+      "detected_mime": "audio/ogg",
+      "media_type": "audio",
+      "size": 164864,
+      "scan_status": "clean",
+      "url": "/api/v1/materials/demo_mat_audio_004/download",
+      "note_zh": "语音备注：关系评分必须可解释",
+      "note_en": "Voice note: relation scores must be explainable"
+    },
+    {
+      "material_id": "demo_mat_pdf_002",
+      "source_id": "demo_src_pdf_002",
+      "filename": "agent_evidence_loops.pdf",
+      "mime_type": "application/pdf",
+      "detected_mime": "application/pdf",
+      "media_type": "document",
+      "size": 1243136,
+      "scan_status": "clean",
+      "url": "/api/v1/materials/demo_mat_pdf_002/download",
+      "note_zh": "文档：多智能体证据回路（文本已抽取进节点）",
+      "note_en": "Document: multi-agent evidence loops (text extracted into a node)"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "demo_task_research",
+      "type": "research",
+      "status": "succeeded",
+      "priority": 1,
+      "payload_json": {
+        "input_text": "围绕「知识库应主动发现矛盾」生成带证据的研究报告",
+        "input_text_en": "Generate an evidence-backed research report around proactive contradiction discovery",
+        "entrypoint": "web",
+        "context": {
+          "center_node_ids": [
+            "demo_node_inspiration"
+          ]
+        },
+        "options": {
+          "max_depth": 1,
+          "max_nodes": 3,
+          "allow_external_model": false
+        }
+      },
+      "result_json": {
+        "report_id": "demo_report_research"
+      },
+      "retry_count": 0,
+      "max_retries": 3,
+      "created_at": "2026-12-05T09:06:00+08:00",
+      "started_at": "2026-12-05T09:07:00+08:00",
+      "completed_at": "2026-12-05T09:12:00+08:00",
+      "last_error_code": null,
+      "last_error_summary": null,
+      "steps": [
+        {
+          "step_id": "demo_task_research_step_1",
+          "step_key": "planner_1",
+          "agent_role": "Planner",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Planner 阶段输出",
+            "summary_en": "Output of Planner"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_research_step_2",
+          "step_key": "retriever_2",
+          "agent_role": "Retriever",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Retriever 阶段输出",
+            "summary_en": "Output of Retriever"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_research_step_3",
+          "step_key": "researcher_3",
+          "agent_role": "Researcher",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Researcher 阶段输出",
+            "summary_en": "Output of Researcher"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_research_step_4",
+          "step_key": "critic_4",
+          "agent_role": "Critic",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Critic 阶段输出",
+            "summary_en": "Output of Critic"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_research_step_5",
+          "step_key": "synthesizer_5",
+          "agent_role": "Synthesizer",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Synthesizer 阶段输出",
+            "summary_en": "Output of Synthesizer"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        }
+      ]
+    },
+    {
+      "id": "demo_task_fusion",
+      "type": "fusion",
+      "status": "running",
+      "priority": 1,
+      "payload_json": {
+        "input_text": "把双通道看板与角色化 Agent 组合成可执行方案",
+        "input_text_en": "Combine the dual-channel board with role-based agents into an executable plan",
+        "entrypoint": "web",
+        "context": {
+          "center_node_ids": [
+            "demo_node_inspiration"
+          ]
+        },
+        "options": {
+          "max_depth": 1,
+          "max_nodes": 3,
+          "allow_external_model": false
+        }
+      },
+      "result_json": {},
+      "retry_count": 0,
+      "max_retries": 3,
+      "created_at": "2026-12-05T09:24:00+08:00",
+      "started_at": "2026-12-05T09:25:00+08:00",
+      "completed_at": null,
+      "last_error_code": null,
+      "last_error_summary": null,
+      "steps": [
+        {
+          "step_id": "demo_task_fusion_step_1",
+          "step_key": "planner_1",
+          "agent_role": "Planner",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Planner 阶段输出",
+            "summary_en": "Output of Planner"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_fusion_step_2",
+          "step_key": "retriever_2",
+          "agent_role": "Retriever",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Retriever 阶段输出",
+            "summary_en": "Output of Retriever"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_fusion_step_3",
+          "step_key": "fusiondesigner_3",
+          "agent_role": "FusionDesigner",
+          "status": "queued",
+          "output_ref": {
+            "summary_zh": "FusionDesigner 阶段输出",
+            "summary_en": "Output of FusionDesigner"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_fusion_step_4",
+          "step_key": "feasibilityreviewer_4",
+          "agent_role": "FeasibilityReviewer",
+          "status": "queued",
+          "output_ref": {
+            "summary_zh": "FeasibilityReviewer 阶段输出",
+            "summary_en": "Output of FeasibilityReviewer"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        }
+      ]
+    },
+    {
+      "id": "demo_task_deepen",
+      "type": "deepen",
+      "status": "queued",
+      "priority": 1,
+      "payload_json": {
+        "input_text": "深化关系评分中的矛盾惩罚条件",
+        "input_text_en": "Deepen the contradiction-penalty conditions in relation scoring",
+        "entrypoint": "web",
+        "context": {
+          "center_node_ids": [
+            "demo_node_inspiration"
+          ]
+        },
+        "options": {
+          "max_depth": 1,
+          "max_nodes": 3,
+          "allow_external_model": false
+        }
+      },
+      "result_json": {},
+      "retry_count": 0,
+      "max_retries": 3,
+      "created_at": "2026-12-05T09:31:00+08:00",
+      "started_at": null,
+      "completed_at": null,
+      "last_error_code": null,
+      "last_error_summary": null,
+      "steps": [
+        {
+          "step_id": "demo_task_deepen_step_1",
+          "step_key": "planner_1",
+          "agent_role": "Planner",
+          "status": "queued",
+          "output_ref": {
+            "summary_zh": "Planner 阶段输出",
+            "summary_en": "Output of Planner"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_deepen_step_2",
+          "step_key": "retriever_2",
+          "agent_role": "Retriever",
+          "status": "queued",
+          "output_ref": {
+            "summary_zh": "Retriever 阶段输出",
+            "summary_en": "Output of Retriever"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_deepen_step_3",
+          "step_key": "divergentthinker_3",
+          "agent_role": "DivergentThinker",
+          "status": "queued",
+          "output_ref": {
+            "summary_zh": "DivergentThinker 阶段输出",
+            "summary_en": "Output of DivergentThinker"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_deepen_step_4",
+          "step_key": "critic_4",
+          "agent_role": "Critic",
+          "status": "queued",
+          "output_ref": {
+            "summary_zh": "Critic 阶段输出",
+            "summary_en": "Output of Critic"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        }
+      ]
+    },
+    {
+      "id": "demo_task_critique",
+      "type": "critique",
+      "status": "failed",
+      "priority": 1,
+      "payload_json": {
+        "input_text": "批判每周矛盾复盘的可执行性",
+        "input_text_en": "Critique the feasibility of the weekly contradiction review",
+        "entrypoint": "web",
+        "context": {
+          "center_node_ids": [
+            "demo_node_inspiration"
+          ]
+        },
+        "options": {
+          "max_depth": 1,
+          "max_nodes": 3,
+          "allow_external_model": false
+        }
+      },
+      "result_json": {},
+      "retry_count": 1,
+      "max_retries": 3,
+      "created_at": "2026-12-05T09:35:00+08:00",
+      "started_at": "2026-12-05T09:36:00+08:00",
+      "completed_at": null,
+      "last_error_code": "model_timeout",
+      "last_error_summary": "外部模型超时，任务可在任务中心重试",
+      "steps": [
+        {
+          "step_id": "demo_task_critique_step_1",
+          "step_key": "planner_1",
+          "agent_role": "Planner",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Planner 阶段输出",
+            "summary_en": "Output of Planner"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_critique_step_2",
+          "step_key": "retriever_2",
+          "agent_role": "Retriever",
+          "status": "succeeded",
+          "output_ref": {
+            "summary_zh": "Retriever 阶段输出",
+            "summary_en": "Output of Retriever"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_critique_step_3",
+          "step_key": "critic_3",
+          "agent_role": "Critic",
+          "status": "failed",
+          "output_ref": {
+            "summary_zh": "Critic 阶段输出",
+            "summary_en": "Output of Critic"
+          },
+          "retry_count": 1,
+          "error_summary": "model timeout"
+        }
+      ]
+    },
+    {
+      "id": "demo_task_expand",
+      "type": "expand",
+      "status": "cancelled",
+      "priority": 1,
+      "payload_json": {
+        "input_text": "扩展个人知识管理的相邻方向",
+        "input_text_en": "Explore adjacent directions of personal knowledge management",
+        "entrypoint": "web",
+        "context": {
+          "center_node_ids": [
+            "demo_node_inspiration"
+          ]
+        },
+        "options": {
+          "max_depth": 1,
+          "max_nodes": 3,
+          "allow_external_model": false
+        }
+      },
+      "result_json": {},
+      "retry_count": 0,
+      "max_retries": 3,
+      "created_at": "2026-12-05T09:40:00+08:00",
+      "started_at": "2026-12-05T09:41:00+08:00",
+      "completed_at": null,
+      "last_error_code": null,
+      "last_error_summary": null,
+      "steps": [
+        {
+          "step_id": "demo_task_expand_step_1",
+          "step_key": "planner_1",
+          "agent_role": "Planner",
+          "status": "cancelled",
+          "output_ref": {
+            "summary_zh": "Planner 阶段输出",
+            "summary_en": "Output of Planner"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_expand_step_2",
+          "step_key": "retriever_2",
+          "agent_role": "Retriever",
+          "status": "cancelled",
+          "output_ref": {
+            "summary_zh": "Retriever 阶段输出",
+            "summary_en": "Output of Retriever"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        },
+        {
+          "step_id": "demo_task_expand_step_3",
+          "step_key": "divergentthinker_3",
+          "agent_role": "DivergentThinker",
+          "status": "cancelled",
+          "output_ref": {
+            "summary_zh": "DivergentThinker 阶段输出",
+            "summary_en": "Output of DivergentThinker"
+          },
+          "retry_count": 0,
+          "error_summary": null
+        }
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "id": "demo_report_research",
+      "task_id": "demo_task_research",
+      "title": "主动发现矛盾的知识图谱：研究报告 / Research report on proactive contradiction discovery",
+      "format": "markdown",
+      "status": "ready",
+      "created_at": "2026-12-05T09:12:00+08:00",
+      "content": "# 让知识图谱主动发现矛盾：研究报告\n\n## 1. 研究问题\n个人知识管理如何从事后检索转向主动发现想法之间的冲突与融合机会？\n\n## 2. 研究边界\n仅使用本地知识图谱与用户提供的来源，不引用未经核验的外部资料。\n\n## 3. 已有灵感\n- 知识库应主动发现矛盾\n- 分类不等于理解\n- 关系需要可解释评分\n\n## 4. 关键概念\n关联度、校准置信度、张力关系、互补关系、证据快照。\n\n## 5. 证据与引用\n引用来源 `demo_src_pdf_002` 的“评分版本要求”段落；证据快照 `demo_snapshot_001`。\n\n## 6. 争议与不同观点\n自动增长会稀释图谱质量，必须先有预算、冷却和质量门控。\n\n## 7. 创新方向\n张力—互补双通道看板：互补通道推荐组合，张力通道暴露取舍条件。\n\n## 8. 局限与风险\n样本量偏小；置信度当前使用 heuristic-v1；L3 内容不进入外发任务。\n\n## 9. 最小可验证下一步\n连续四周执行“每周一次矛盾复盘”，记录三条张力关系及取舍结论。\n\n## 10. 引用与证据快照\nevidence_snapshot_id: demo_snapshot_001 · score_version: relation-score-v2 · calibration_version: heuristic-v1\n",
+      "citations": [
+        {
+          "id": "demo_cite_001",
+          "source_id": "demo_src_pdf_002",
+          "citation_key": "[1]",
+          "quote_ref": "关系判断应同时给出类型、理由、证据引用和分数拆解",
+          "locator": "第 2 节",
+          "citation_type": "user_source"
+        }
+      ],
+      "evidence_snapshot_id": "demo_snapshot_001"
+    },
+    {
+      "id": "demo_report_fusion",
+      "task_id": "demo_task_fusion",
+      "title": "张力—互补双通道看板：初步方案 / Dual-channel board: preliminary plan",
+      "format": "markdown",
+      "status": "ready",
+      "created_at": "2026-12-05T09:29:00+08:00",
+      "content": "# 张力—互补双通道看板\n\n互补通道输出组合建议，张力通道输出取舍条件；两者共享证据快照与评分拆解。\n\n下一步：用四周复盘验证张力关系是否真的改变了决策。\n",
+      "citations": [],
+      "evidence_snapshot_id": "demo_snapshot_002"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "demo_evt_001",
+      "sequence": 1,
+      "type": "topic.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:02:00+08:00",
+      "payload": {
+        "summary": "创建主题根节点：个人知识管理",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_002",
+      "sequence": 2,
+      "type": "topic.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:03:00+08:00",
+      "payload": {
+        "summary": "创建主题根节点：关系质量",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_003",
+      "sequence": 3,
+      "type": "node.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:05:00+08:00",
+      "payload": {
+        "summary": "新节点：知识库应主动发现矛盾",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_004",
+      "sequence": 4,
+      "type": "node.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:09:00+08:00",
+      "payload": {
+        "summary": "新节点：分类不等于理解",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_005",
+      "sequence": 5,
+      "type": "relation.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:14:00+08:00",
+      "payload": {
+        "summary": "自动关系通过门控：complementary",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_006",
+      "sequence": 6,
+      "type": "node.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:13:00+08:00",
+      "payload": {
+        "summary": "新节点：关系需要可解释评分",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_007",
+      "sequence": 7,
+      "type": "relation.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:15:00+08:00",
+      "payload": {
+        "summary": "自动关系通过门控：similar",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_008",
+      "sequence": 8,
+      "type": "growth.suppressed",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:21:00+08:00",
+      "payload": {
+        "summary": "抑制低新颖度候选：重复度 0.88",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_009",
+      "sequence": 9,
+      "type": "task.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:06:00+08:00",
+      "payload": {
+        "summary": "研究任务创建：demo_task_research",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_010",
+      "sequence": 10,
+      "type": "task.completed",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:12:00+08:00",
+      "payload": {
+        "summary": "研究任务完成",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_011",
+      "sequence": 11,
+      "type": "report.ready",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:12:00+08:00",
+      "payload": {
+        "summary": "报告就绪：主动发现矛盾的知识图谱",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_012",
+      "sequence": 12,
+      "type": "node.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:22:00+08:00",
+      "payload": {
+        "summary": "AI 生成节点：张力—互补双通道看板",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_013",
+      "sequence": 13,
+      "type": "relation.created",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:24:00+08:00",
+      "payload": {
+        "summary": "自动关系通过门控：fusible",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_014",
+      "sequence": 14,
+      "type": "node.updated",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:30:00+08:00",
+      "payload": {
+        "summary": "人工修改节点：自动生成会稀释图谱质量",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_015",
+      "sequence": 15,
+      "type": "relation.archived",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:31:00+08:00",
+      "payload": {
+        "summary": "人工归档关系：supersedes",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_016",
+      "sequence": 16,
+      "type": "growth.suppressed",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:33:00+08:00",
+      "payload": {
+        "summary": "抑制超预算候选：单主题每日上限 10",
+        "demo": true
+      }
+    },
+    {
+      "event_id": "demo_evt_017",
+      "sequence": 17,
+      "type": "task.failed",
+      "task_id": null,
+      "timestamp": "2026-12-05T09:41:00+08:00",
+      "payload": {
+        "summary": "任务失败：model timeout",
+        "demo": true
+      }
+    }
+  ],
+  "growth_policy": {
+    "max_nodes_per_run": 3,
+    "max_relations_per_run": 5,
+    "max_autonomous_depth": 1,
+    "max_user_depth": 2,
+    "min_association_score": 0.72,
+    "min_value_score": 0.55,
+    "max_redundancy": 0.8,
+    "daily_node_limit": 30,
+    "daily_topic_node_limit": 10,
+    "node_cooldown_hours": 24,
+    "topic_cooldown_hours": 6,
+    "max_direct_children": 5,
+    "quality_pause_threshold": 0.6,
+    "inactive_archive_days": 30
+  },
+  "growth_suppressions": [
+    {
+      "id": "demo_sup_001",
+      "center_node_id": "demo_node_fusion",
+      "topic_id": "demo_topic_knowledge",
+      "title": "知识管理系统应该内置日历视图",
+      "content": "与当前主题相关性不足，且缺少证据支持。",
+      "reason": "low_topic_fit_and_evidence",
+      "reason_zh": "主题契合度低且缺少证据支持",
+      "association_score": 0.41,
+      "confidence": 0.36,
+      "value_score": 0.38,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "model_versions": {
+        "local": "local-analytic-v1"
+      },
+      "prompt_version": "growth-candidate-v2",
+      "status": "suppressed",
+      "created_at": "2026-12-05T09:21:00+08:00"
+    },
+    {
+      "id": "demo_sup_002",
+      "center_node_id": "demo_node_inspiration",
+      "topic_id": "demo_topic_knowledge",
+      "title": "个人知识管理不应该只是分类",
+      "content": "与已有节点高度近似，按指纹级联复用来源。",
+      "reason": "near_duplicate_reused",
+      "reason_zh": "SimHash 近似命中，复用已有节点",
+      "association_score": 0.88,
+      "confidence": 0.91,
+      "value_score": 0.22,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "model_versions": {
+        "local": "local-hash-64-v1"
+      },
+      "prompt_version": null,
+      "status": "suppressed",
+      "created_at": "2026-12-05T09:20:00+08:00"
+    },
+    {
+      "id": "demo_sup_003",
+      "center_node_id": "demo_node_agent",
+      "topic_id": "demo_topic_agent",
+      "title": "为 Agent 增加随机诗歌生成角色",
+      "content": "超过单主题每日上限 10 个节点。",
+      "reason": "daily_topic_budget_exceeded",
+      "reason_zh": "超过单主题每日新增节点上限",
+      "association_score": 0.57,
+      "confidence": 0.44,
+      "value_score": 0.49,
+      "contradiction_penalty": 0.0,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "model_versions": {
+        "local": "local-analytic-v1"
+      },
+      "prompt_version": "growth-candidate-v2",
+      "status": "suppressed",
+      "created_at": "2026-12-05T09:33:00+08:00"
+    },
+    {
+      "id": "demo_sup_004",
+      "center_node_id": "demo_node_limit",
+      "topic_id": "demo_topic_knowledge",
+      "title": "完全自动化的知识编辑器",
+      "content": "与 L3 本地约束和人工控制观点冲突。",
+      "reason": "contradiction_penalty",
+      "reason_zh": "矛盾惩罚过高，未通过质量门控",
+      "association_score": 0.62,
+      "confidence": 0.28,
+      "value_score": 0.51,
+      "contradiction_penalty": 0.4,
+      "score_version": "relation-score-v2",
+      "calibration_version": "heuristic-v1",
+      "model_versions": {
+        "local": "local-analytic-v1"
+      },
+      "prompt_version": "growth-candidate-v2",
+      "status": "suppressed",
+      "created_at": "2026-12-05T09:37:00+08:00"
+    }
+  ],
+  "model_invocations": [
+    {
+      "id": "demo_model_001",
+      "purpose": "relation_classification",
+      "models": [
+        "model-a",
+        "model-b"
+      ],
+      "agreement": 0.86,
+      "confidence_adjustment": 1.0,
+      "privacy_level": "L1",
+      "latency_ms": 1240,
+      "created_at": "2026-12-05T09:14:00+08:00"
+    },
+    {
+      "id": "demo_model_002",
+      "purpose": "topic_induction",
+      "models": [
+        "model-a",
+        "model-b"
+      ],
+      "agreement": 0.71,
+      "confidence_adjustment": 0.75,
+      "privacy_level": "L1",
+      "latency_ms": 980,
+      "created_at": "2026-12-05T09:19:00+08:00"
+    },
+    {
+      "id": "demo_model_003",
+      "purpose": "fusion_planning",
+      "models": [
+        "local-analytic"
+      ],
+      "agreement": null,
+      "confidence_adjustment": 1.0,
+      "privacy_level": "L2",
+      "latency_ms": 210,
+      "created_at": "2026-12-05T09:28:00+08:00"
+    }
+  ],
+  "commitments": [
+    {
+      "id": "demo_commitment_001",
+      "description": "每周五复盘三条张力关系，并记录取舍结论",
+      "description_en": "Review three tension relations every Friday and record trade-off decisions",
+      "due_at": "2026-12-11T18:00:00+08:00",
+      "status": "open",
+      "reminder_sent_at": null,
+      "revisit_count": 0,
+      "created_at": "2026-12-05T09:39:00+08:00"
+    },
+    {
+      "id": "demo_commitment_002",
+      "description": "验证 L3 节点不会进入外部模型上下文",
+      "description_en": "Verify that L3 nodes never enter an external model context",
+      "due_at": "2026-12-08T18:00:00+08:00",
+      "status": "in_progress",
+      "reminder_sent_at": "2026-12-05T09:43:00+08:00",
+      "revisit_count": 1,
+      "last_revisit_note": "已用本地规则模型完成一次子图过滤检查",
+      "created_at": "2026-12-05T09:42:00+08:00"
+    }
+  ],
+  "qq_messages": [
+    {
+      "id": "demo_qq_001",
+      "direction": "inbound",
+      "text": "个人知识管理不应该只是分类，而应该主动发现想法之间的冲突与融合机会。",
+      "timestamp": "2026-12-05T09:04:00+08:00",
+      "status": "accepted",
+      "note_zh": "快速回执任务号，随后进入 Web 图谱"
+    },
+    {
+      "id": "demo_qq_002",
+      "direction": "outbound",
+      "text": "已收到，正在整理内容。任务编号：demo_task_ingest_001",
+      "timestamp": "2026-12-05T09:05:00+08:00",
+      "status": "delivered"
+    },
+    {
+      "id": "demo_qq_003",
+      "direction": "inbound",
+      "media_type": "image",
+      "text": "",
+      "timestamp": "2026-12-05T09:18:00+08:00",
+      "status": "awaiting_label",
+      "note_zh": "媒体先到，等待文字标签后接入图谱"
+    },
+    {
+      "id": "demo_qq_004",
+      "direction": "inbound",
+      "text": "::发散 个人知识管理",
+      "timestamp": "2026-12-05T09:25:00+08:00",
+      "status": "accepted"
+    },
+    {
+      "id": "demo_qq_005",
+      "direction": "inbound",
+      "text": "::研究 矛盾关系",
+      "timestamp": "2026-12-05T09:27:00+08:00",
+      "status": "accepted"
+    },
+    {
+      "id": "demo_qq_006",
+      "direction": "outbound",
+      "text": "研究已完成：已生成带证据快照的报告，链接有效期 7 天。",
+      "timestamp": "2026-12-05T09:44:00+08:00",
+      "status": "delivered",
+      "note_zh": "通过 Outbox 投递，失败可重试且不重算 AI 任务"
+    }
+  ],
+  "walkthrough": [
+    {
+      "step": 1,
+      "title_zh": "图谱首页",
+      "title_en": "Graph home",
+      "detail_zh": "打开 #/graph，搜索“知识管理”，观察节点高亮与 12 条关系。",
+      "detail_en": "Open #/graph, search for 知识管理 and watch nodes highlight across 12 relations."
+    },
+    {
+      "step": 2,
+      "title_zh": "关系评分",
+      "title_en": "Relation scoring",
+      "detail_zh": "点击 demo_node_agent → demo_node_fusion 的 fusible 边（demo_rel_006），查看完整分项分数与理由。",
+      "detail_en": "Open the fusible edge demo_rel_006 from demo_node_agent to demo_node_fusion to inspect the score breakdown."
+    },
+    {
+      "step": 3,
+      "title_zh": "主题中心",
+      "title_en": "Topic center",
+      "detail_zh": "打开 #/topics，展示三个 TopicRoot 与成员归属。",
+      "detail_en": "Open #/topics to show three topic roots and their memberships."
+    },
+    {
+      "step": 4,
+      "title_zh": "任务与报告",
+      "title_en": "Tasks and reports",
+      "detail_zh": "打开 #/tasks 查看五种任务状态，再到 #/reports 下载研究报告。",
+      "detail_en": "Open #/tasks for five task states, then #/reports to download the research report."
+    },
+    {
+      "step": 5,
+      "title_zh": "质量与生长",
+      "title_en": "Quality and growth",
+      "detail_zh": "打开 #/quality 与 #/growth，查看被抑制候选与预算边界。",
+      "detail_en": "Open #/quality and #/growth to inspect suppressed candidates and budget boundaries."
+    },
+    {
+      "step": 6,
+      "title_zh": "演化与 QQ",
+      "title_en": "Evolution and QQ",
+      "detail_zh": "点击“展示演化过程”，再对照 QQ 消息与 Outbox 回执。",
+      "detail_en": "Click Show evolution, then compare QQ messages and Outbox receipts."
+    }
+  ]
+}

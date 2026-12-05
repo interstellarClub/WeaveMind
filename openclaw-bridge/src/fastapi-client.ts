@@ -30,9 +30,18 @@ export interface QQCommand {
   account_id: string;
   sender_open_id: string;
   conversation_id: string;
-  action: "expand" | "deepen" | "critique" | "fusion" | "research";
+  action: "expand" | "deepen" | "critique" | "fusion" | "research" | "interpret";
   targets: string[];
   original_text: string;
+}
+
+export interface QQEventResult {
+  accepted: boolean;
+  paired?: boolean;
+  awaiting_label?: boolean;
+  source_id?: string;
+  task_id?: string;
+  task_url?: string;
 }
 
 export class WeaveMindClient {
@@ -60,7 +69,7 @@ export class WeaveMindClient {
   }
 
   sendQQEvent(event: QQEvent) {
-    return this.request<Record<string, unknown>>("/internal/v1/channel-events/qq", {
+    return this.request<QQEventResult>("/internal/v1/channel-events/qq", {
       method: "POST",
       body: JSON.stringify(event),
     });

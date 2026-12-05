@@ -18,6 +18,7 @@ from app.domain.privacy import PrivacyLevel
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.sql.models import (
     IngestionRun,
+    Job,
     OutboxMessage,
     SourceRecord,
     User,
@@ -29,6 +30,8 @@ from app.services.autonomy_service import AutonomyService
 from app.services.embedding_service import tokenize
 from app.services.graph_service import GraphService
 from app.services.material_service import MaterialService
+from app.services.media_security_service import validate_media
+from app.services.multimodal_service import MultimodalService
 from app.services.object_store import ObjectStore
 from app.services.text_extraction_service import extract_text
 from app.services.topic_service import TopicService
@@ -136,14 +139,27 @@ class SourceService:
         object_id = self.objects.put_bytes(content)
         filename = Path(file.filename or "attachment").name
         mime_type = file.content_type or "application/octet-stream"
+        validation = validate_media(
+            content,
+            declared_mime=mime_type,
+            filename=filename,
+        )
         media_ref = {
             "object_id": object_id,
             "filename": filename,
             "mime_type": mime_type,
+            "detected_mime": validation.detected_mime,
+            "scan_status": "quarantined" if validation.quarantined else "clean",
+            "scan_reason": validation.reason,
+            "quarantined": validation.quarantined,
             "size": len(content),
         }
-        extraction = extract_text(content, mime_type=mime_type, filename=filename)
-        raw_text = extraction.text
+        extraction = (
+            extract_text(content, mime_type=mime_type, filename=filename)
+            if validation.safe
+            else None
+        )
+        raw_text = extraction.text if extraction is not None else ""
         if note:
             raw_text = f"{note}\n\n{raw_text}".strip()
         source_digest = payload_hash(
@@ -160,7 +176,9 @@ class SourceService:
             raw_text=raw_text,
             metadata={
                 "privacy_level": privacy_level.value,
-                "text_extraction": extraction.method,
+                "text_extraction": extraction.method if extraction is not None else None,
+                "media_scan_status": media_ref["scan_status"],
+                "media_scan_reason": media_ref["scan_reason"],
             },
             media_refs=[media_ref],
             idempotency_key=idempotency_key,
@@ -333,8 +351,12 @@ async def process_pending_source(
                 source,
                 source.media_refs,
             )
+            privacy = PrivacyLevel(source.channel_metadata.get("privacy_level", "L1"))
             if not source.raw_text.strip():
-                extracted = _extract_stored_text(source)
+                extracted = await _extract_stored_text(
+                    source,
+                    privacy_level=privacy,
+                )
                 if extracted.text:
                     source.raw_text = extracted.text
                     source.channel_metadata = {
@@ -342,7 +364,6 @@ async def process_pending_source(
                         "text_extraction": extracted.method,
                     }
             graph = GraphService(graph_store, db, user)
-            privacy = PrivacyLevel(source.channel_metadata.get("privacy_level", "L1"))
             if not source.raw_text.strip():
                 run.status = "material_only"
                 run.pipeline_version = "2.0"
@@ -404,22 +425,57 @@ async def process_pending_source(
                 await db.commit()
 
 
+async def enqueue_source_processing(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_id: str,
+    run_id: str,
+) -> Job:
+    key = f"source-ingest-{source_id}-{run_id}"
+    existing = await db.scalar(select(Job).where(Job.idempotency_key == key))
+    if existing is not None:
+        return existing
+    job = Job(
+        user_id=user_id,
+        type="source_ingest",
+        status="queued",
+        priority=100,
+        payload_json={
+            "source_id": source_id,
+            "run_id": run_id,
+        },
+        idempotency_key=key,
+    )
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
 async def _materialize_media_refs(
     media_refs: list[dict[str, Any]],
     *,
     allowed_root: Path | None = None,
 ) -> list[dict[str, Any]]:
     objects = ObjectStore(get_settings().object_store_path)
-    media_root = (
-        allowed_root or (Path.home() / ".openclaw" / "media")
-    ).resolve()
+    media_roots = (
+        [allowed_root.resolve()]
+        if allowed_root is not None
+        else [
+            (Path.home() / ".openclaw" / "media").resolve(),
+            (Path.home() / ".openclaw" / "workspace" / "media").resolve(),
+        ]
+    )
     materialized = []
     for original in media_refs:
         ref = dict(original)
         if ref.get("object_id"):
             materialized.append(ref)
             continue
-        temporary_ref = str(ref.get("temporary_ref") or "")
+        temporary_ref = _clean_media_reference(
+            str(ref.get("temporary_ref") or "")
+        )
         if not temporary_ref:
             materialized.append(ref)
             continue
@@ -436,11 +492,31 @@ async def _materialize_media_refs(
                 or Path(unquote(urlparse(temporary_ref).path)).name
                 or "remote-material"
             )
+            ref["filename"] = _prefer_path_filename(
+                str(ref["filename"]),
+                Path(unquote(urlparse(temporary_ref).path)).name,
+            )
             ref["size"] = len(content)
+            validation = validate_media(
+                content,
+                declared_mime=str(ref.get("mime_type") or "application/octet-stream"),
+                filename=str(ref["filename"]),
+            )
+            ref.update(
+                {
+                    "detected_mime": validation.detected_mime,
+                    "scan_status": "quarantined" if validation.quarantined else "clean",
+                    "scan_reason": validation.reason,
+                    "quarantined": validation.quarantined,
+                }
+            )
             materialized.append(ref)
             continue
         source_path = Path(temporary_ref).resolve()
-        if not source_path.is_relative_to(media_root) or not source_path.is_file():
+        if (
+            not any(source_path.is_relative_to(root) for root in media_roots)
+            or not source_path.is_file()
+        ):
             materialized.append(ref)
             continue
         if source_path.stat().st_size > MAX_MEDIA_ASSET_BYTES:
@@ -449,10 +525,72 @@ async def _materialize_media_refs(
             continue
         content = source_path.read_bytes()
         ref["object_id"] = objects.put_bytes(content)
-        ref["filename"] = str(ref.get("filename") or source_path.name)
+        ref["filename"] = _prefer_path_filename(
+            str(ref.get("filename") or source_path.name),
+            source_path.name,
+        )
         ref["size"] = len(content)
+        validation = validate_media(
+            content,
+            declared_mime=str(ref.get("mime_type") or "application/octet-stream"),
+            filename=str(ref["filename"]),
+        )
+        ref.update(
+            {
+                "detected_mime": validation.detected_mime,
+                "scan_status": "quarantined" if validation.quarantined else "clean",
+                "scan_reason": validation.reason,
+                "quarantined": validation.quarantined,
+            }
+        )
         materialized.append(ref)
-    return materialized
+    return _dedupe_materialized_refs(materialized)
+
+
+def _clean_media_reference(path: str) -> str:
+    return re.sub(
+        r"\s+\((?:image|audio|video|application|text)/[^)]+\)$",
+        "",
+        path.strip(),
+        flags=re.IGNORECASE,
+    )
+
+
+def _prefer_path_filename(filename: str, path_filename: str) -> str:
+    if (
+        not Path(filename).suffix
+        or filename.endswith((")", "]", "octet-stream"))
+    ):
+        return path_filename or filename
+    return filename
+
+
+def _dedupe_materialized_refs(
+    refs: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {}
+    passthrough: list[dict[str, Any]] = []
+    for ref in refs:
+        object_id = str(ref.get("object_id") or "")
+        if not object_id:
+            passthrough.append(ref)
+            continue
+        current = result.get(object_id)
+        if current is None or _ref_quality(ref) > _ref_quality(current):
+            result[object_id] = ref
+    return [*result.values(), *passthrough]
+
+
+def _ref_quality(ref: dict[str, Any]) -> tuple[int, int, int, int]:
+    filename = str(ref.get("filename") or "")
+    mime_type = str(ref.get("mime_type") or "")
+    media_type = str(ref.get("media_type") or "")
+    return (
+        int(bool(Path(filename).suffix) and not filename.endswith((")", "]"))),
+        int(media_type != "document"),
+        int(mime_type != "application/octet-stream"),
+        len(filename),
+    )
 
 
 async def _download_media_reference(url: str) -> bytes:
@@ -473,9 +611,16 @@ async def _download_media_reference(url: str) -> bytes:
     return b"".join(chunks)
 
 
-def _extract_stored_text(source: SourceRecord):
+async def _extract_stored_text(
+    source: SourceRecord,
+    *,
+    privacy_level: PrivacyLevel,
+):
     objects = ObjectStore(get_settings().object_store_path)
+    multimodal = MultimodalService(get_settings())
     for ref in source.media_refs:
+        if ref.get("quarantined"):
+            continue
         object_id = str(ref.get("object_id") or "")
         if not object_id or not objects.exists(object_id):
             continue
@@ -486,4 +631,14 @@ def _extract_stored_text(source: SourceRecord):
         )
         if extracted.text:
             return extracted
+        multimodal_text = await multimodal.extract_text(
+            objects.read_bytes(object_id),
+            mime_type=str(ref.get("mime_type") or "application/octet-stream"),
+            filename=str(ref.get("filename") or "material"),
+            privacy_level=privacy_level,
+        )
+        if multimodal_text:
+            from app.services.text_extraction_service import TextExtraction
+
+            return TextExtraction(text=multimodal_text, method="multimodal")
     return extract_text(b"", mime_type="application/octet-stream", filename="")

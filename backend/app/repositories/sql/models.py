@@ -109,9 +109,13 @@ class MaterialAsset(TimestampMixin, Base):
     object_id: Mapped[str] = mapped_column(String(64), index=True)
     filename: Mapped[str] = mapped_column(String(500))
     mime_type: Mapped[str] = mapped_column(String(160))
+    detected_mime: Mapped[str] = mapped_column(String(160), default="application/octet-stream")
     media_type: Mapped[str] = mapped_column(String(32), index=True)
     size: Mapped[int] = mapped_column(Integer)
     url: Mapped[str] = mapped_column(String(500))
+    scan_status: Mapped[str] = mapped_column(String(24), default="clean", index=True)
+    scan_reason: Mapped[str | None] = mapped_column(String(160))
+    quarantined: Mapped[bool] = mapped_column(default=False, index=True)
 
 
 class NodeMaterial(Base):
@@ -162,6 +166,9 @@ class Job(TimestampMixin, Base):
     lease_owner: Mapped[str | None] = mapped_column(String(120))
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error_code: Mapped[str | None] = mapped_column(String(80))
@@ -263,6 +270,10 @@ class Commitment(TimestampMixin, Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     status: Mapped[str] = mapped_column(String(24), default="open", index=True)
     reminder_ref: Mapped[str | None] = mapped_column(String(120))
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_revisit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revisit_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_revisit_note: Mapped[str | None] = mapped_column(Text)
 
 
 class AuditLog(Base):
@@ -276,6 +287,35 @@ class AuditLog(Base):
     before_ref: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     after_ref: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     request_id: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+
+class ModelInvocation(Base):
+    __tablename__ = "model_invocations"
+
+    id: Mapped[str] = mapped_column(
+        String(40), primary_key=True, default=lambda: new_id("modelcall")
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), index=True, nullable=True
+    )
+    task_id: Mapped[str | None] = mapped_column(
+        ForeignKey("jobs.id"), index=True, nullable=True
+    )
+    purpose: Mapped[str] = mapped_column(String(120), index=True)
+    provider: Mapped[str] = mapped_column(String(80), index=True)
+    model: Mapped[str] = mapped_column(String(160), index=True)
+    prompt_version: Mapped[str] = mapped_column(String(80), default="prompt-v2")
+    privacy_level: Mapped[str] = mapped_column(String(8), index=True)
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    latency_ms: Mapped[int] = mapped_column(default=0)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cost: Mapped[float] = mapped_column(default=0.0)
+    fallback: Mapped[bool] = mapped_column(default=False, index=True)
+    error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )
@@ -306,6 +346,34 @@ class AppSetting(Base):
     )
 
 
+class GrowthSuppression(Base):
+    __tablename__ = "growth_suppressions"
+
+    id: Mapped[str] = mapped_column(
+        String(40), primary_key=True, default=lambda: new_id("suppress")
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id"), index=True)
+    center_node_id: Mapped[str] = mapped_column(String(40), index=True)
+    topic_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    content: Mapped[str] = mapped_column(Text, default="")
+    content_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    reason: Mapped[str] = mapped_column(String(120), index=True)
+    association_score: Mapped[float] = mapped_column(default=0.0)
+    confidence: Mapped[float] = mapped_column(default=0.0)
+    value_score: Mapped[float] = mapped_column(default=0.0)
+    contradiction_penalty: Mapped[float] = mapped_column(default=0.0)
+    score_version: Mapped[str] = mapped_column(String(64), default="")
+    calibration_version: Mapped[str] = mapped_column(String(64), default="")
+    model_versions: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24), default="suppressed", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+
 class PairingCode(Base):
     __tablename__ = "pairing_codes"
 
@@ -324,8 +392,10 @@ __all__ = [
     "ChannelAccount",
     "Commitment",
     "EvidenceSnapshot",
+    "GrowthSuppression",
     "IngestionRun",
     "Job",
+    "ModelInvocation",
     "NodeVersion",
     "OutboxMessage",
     "PairingCode",

@@ -17,6 +17,18 @@ async def recover_expired_jobs(
 ) -> None:
     async with session_factory() as session:
         now = datetime.now(UTC)
+        expiry_cutoff = now - timedelta(hours=get_settings().task_expiry_hours)
+        expired = (
+            await session.scalars(
+                select(Job).where(
+                    Job.status.in_(["queued", "retry_waiting", "awaiting_user"]),
+                    Job.created_at < expiry_cutoff,
+                )
+            )
+        ).all()
+        for job in expired:
+            job.status = "expired"
+            job.completed_at = now
         jobs = (
             await session.scalars(
                 select(Job).where(
@@ -40,6 +52,12 @@ async def claim_job(
         job = await session.scalar(
             select(Job)
             .where(Job.status.in_(["queued", "retry_waiting"]))
+            .where(
+                or_(
+                    Job.next_attempt_at.is_(None),
+                    Job.next_attempt_at <= datetime.now(UTC),
+                )
+            )
             .order_by(Job.priority.desc(), Job.created_at)
             .limit(1)
         )

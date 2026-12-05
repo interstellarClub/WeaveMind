@@ -1,7 +1,8 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -13,9 +14,12 @@ from app.domain.relations import RelationStatus, validate_relation_transition
 from app.repositories.ladybug.database import GraphStore
 from app.repositories.ladybug.graph_repository import GraphRepository
 from app.repositories.sql.models import (
+    Job,
     NodeMaterial,
     NodeVersion,
     RelationVersion,
+    Report,
+    SourceRecord,
     User,
 )
 from app.schemas.graph import (
@@ -24,20 +28,27 @@ from app.schemas.graph import (
     GraphCommunity,
     GraphOverview,
     MergeNodesRequest,
+    NodeActivityResponse,
     NodeCreate,
     NodeResponse,
+    NodeRollbackRequest,
     NodeUpdate,
+    NodeVersionResponse,
     RelationCreate,
     RelationResponse,
     RelationUpdate,
+    RelationVersionResponse,
     SplitNodeRequest,
     SubgraphResponse,
 )
 from app.services.audit_service import write_audit
+from app.services.embedding_service import cosine_similarity
 from app.services.event_service import EventService
 from app.services.fingerprint_service import (
     FINGERPRINT_VERSION,
+    NodeFingerprint,
     build_node_fingerprint_with_provider,
+    simhash_distance,
 )
 from app.services.material_service import MaterialService
 from app.services.object_store import ObjectStore
@@ -45,6 +56,14 @@ from app.services.object_store import ObjectStore
 
 def _snapshot(payload: NodeResponse | RelationResponse) -> dict[str, Any]:
     return payload.model_dump(mode="json")
+
+
+@dataclass(frozen=True)
+class DuplicateMatch:
+    node: dict[str, Any]
+    kind: str
+    similarity: float
+    simhash_distance: int | None = None
 
 
 class GraphService:
@@ -76,11 +95,9 @@ class GraphService:
             tags=payload.entity_tags,
             privacy_level=PrivacyLevel(payload.privacy_level),
         )
-        existing = await self.repository.find_node_by_content_hash(
-            self.user.id,
-            fingerprint.content_hash,
-        )
-        if existing is not None:
+        duplicate = await self._find_duplicate(fingerprint)
+        if duplicate is not None:
+            existing = duplicate.node
             merged_sources = list(
                 dict.fromkeys(
                     [*existing.get("source_ids", []), *payload.source_ids]
@@ -93,13 +110,39 @@ class GraphService:
                     {
                         "source_ids": merged_sources,
                         "updated_at": datetime.now(UTC),
+                        "version": int(existing["version"]) + 1,
                     },
                 )
             await self.materials.link_materials_to_node(
                 node_id=existing["node_id"],
                 material_ids=payload.material_ids,
             )
+            await write_audit(
+                self.db,
+                actor_id=self.user.id,
+                action="node.duplicate_suppressed",
+                entity_type="node",
+                entity_id=existing["node_id"],
+                after_ref={
+                    "match_kind": duplicate.kind,
+                    "similarity": round(duplicate.similarity, 6),
+                    "simhash_distance": duplicate.simhash_distance,
+                    "incoming_title": payload.title,
+                    "merged_source_ids": merged_sources,
+                },
+                request_id=self.request_id,
+            )
+            event_service = EventService(self.db, user_id=self.user.id)
+            event = await event_service.stage(
+                "node.duplicate_suppressed",
+                {
+                    "node_id": existing["node_id"],
+                    "match_kind": duplicate.kind,
+                    "similarity": round(duplicate.similarity, 6),
+                },
+            )
             await self.db.commit()
+            event_service.broadcast(event)
             return await self.get_node(existing["node_id"])
         now = datetime.now(UTC)
         data = payload.model_dump(mode="json", exclude={"material_ids"})
@@ -107,7 +150,12 @@ class GraphService:
             **data,
             "node_id": new_id("node"),
             "owner_id": self.user.id,
+            "schema_version": 2,
+            "primary_source_id": payload.source_ids[0] if payload.source_ids else None,
+            "source_count": len(payload.source_ids),
             "created_by": self.user.id,
+            "updated_by": self.user.id,
+            "manual_edit_count": 0,
             "embedding_model": fingerprint.embedding_model,
             "created_at": now,
             "updated_at": now,
@@ -213,12 +261,59 @@ class GraphService:
             {
                 "updated_at": datetime.now(UTC),
                 "version": current.version + 1,
+                "updated_by": self.user.id,
             }
         )
+        manual_fields = {
+            "title",
+            "content",
+            "content_summary",
+            "type",
+            "entity_tags",
+            "privacy_level",
+            "attributes",
+        }
+        if manual_fields & set(changes):
+            changes.update(
+                {
+                    "last_manual_edit_at": datetime.now(UTC),
+                    "manual_edit_count": current.manual_edit_count + 1,
+                    "manual_override": True,
+                }
+            )
         updated = await self.repository.update_node(node_id, self.user.id, changes)
         if updated is None:
             raise AppError(404, "node_not_found", "节点不存在")
+        fingerprint: NodeFingerprint | None = None
+        if any(key in changes for key in ("title", "content", "entity_tags")):
+            fingerprint = await build_node_fingerprint_with_provider(
+                self.settings,
+                title=str(updated["title"]),
+                content=str(updated["content"]),
+                tags=list(updated["entity_tags"]),
+                privacy_level=PrivacyLevel(str(updated["privacy_level"])),
+            )
+            await self.repository.store_fingerprint(
+                node_id=node_id,
+                owner_id=self.user.id,
+                content_hash=fingerprint.content_hash,
+                simhash64=fingerprint.simhash64,
+                embedding=fingerprint.embedding,
+                embedding_model=fingerprint.embedding_model,
+                embedding_dimension=fingerprint.embedding_dimension,
+                fingerprint_version=fingerprint.fingerprint_version,
+                updated_at=datetime.now(UTC),
+            )
+            updated["embedding_model"] = fingerprint.embedding_model
         result = await self._with_material_refs(NodeResponse.model_validate(updated))
+        if fingerprint is not None:
+            result = result.model_copy(
+                update={
+                    "content_hash": fingerprint.content_hash,
+                    "simhash64": fingerprint.simhash64,
+                    "fingerprint_version": fingerprint.fingerprint_version,
+                }
+            )
         await self._record_node_version(
             result,
             payload.change_reason or "更新节点",
@@ -289,6 +384,143 @@ class GraphService:
         await self.db.commit()
         event_service.broadcast(event)
 
+    async def node_activity(self, node_id: str) -> NodeActivityResponse:
+        current = await self.get_node(node_id)
+        versions = (
+            await self.db.scalars(
+                select(NodeVersion)
+                .where(NodeVersion.node_id == node_id)
+                .order_by(NodeVersion.created_at.desc())
+            )
+        ).all()
+        sources = []
+        if current.source_ids:
+            sources = [
+                {
+                    "id": source.id,
+                    "channel": source.channel,
+                    "received_at": source.received_at,
+                    "raw_text": source.raw_text,
+                }
+                for source in (
+                    await self.db.scalars(
+                        select(SourceRecord).where(
+                            SourceRecord.id.in_(current.source_ids)
+                        )
+                    )
+                ).all()
+            ]
+        jobs = []
+        for job in (
+            await self.db.scalars(
+                select(Job)
+                .where(Job.user_id == self.user.id)
+                .order_by(Job.created_at.desc())
+                .limit(200)
+            )
+        ).all():
+            center_ids = job.payload_json.get("context", {}).get(
+                "center_node_ids",
+                [],
+            )
+            if node_id in center_ids:
+                jobs.append(
+                    {
+                        "id": job.id,
+                        "type": job.type,
+                        "status": job.status,
+                        "created_at": job.created_at,
+                    }
+                )
+        reports = []
+        if jobs:
+            reports = (
+                await self.db.scalars(
+                    select(Report)
+                    .where(Report.task_id.in_([item["id"] for item in jobs]))
+                    .order_by(Report.created_at.desc())
+                )
+            ).all()
+        return NodeActivityResponse(
+            versions=[
+                NodeVersionResponse(
+                    version_id=item.id,
+                    version=item.version,
+                    snapshot=item.snapshot_json,
+                    change_reason=item.change_reason,
+                    created_by=item.created_by,
+                    created_at=item.created_at,
+                )
+                for item in versions
+            ],
+            sources=sources,
+            tasks=jobs,
+            reports=[
+                {
+                    "id": item.id,
+                    "title": item.title,
+                    "format": item.format,
+                    "created_at": item.created_at,
+                }
+                for item in reports
+            ],
+        )
+
+    async def rollback_node(
+        self,
+        node_id: str,
+        payload: NodeRollbackRequest,
+    ) -> NodeResponse:
+        await self.get_node(node_id)
+        target = await self.db.scalar(
+            select(NodeVersion).where(
+                NodeVersion.id == payload.version_id,
+                NodeVersion.node_id == node_id,
+            )
+        )
+        if target is None:
+            raise AppError(404, "node_version_not_found", "节点版本不存在")
+        snapshot = target.snapshot_json
+        return await self.update_node(
+            node_id,
+            NodeUpdate(
+                title=snapshot.get("title"),
+                content=snapshot.get("content"),
+                content_summary=snapshot.get("content_summary"),
+                type=snapshot.get("type"),
+                entity_tags=snapshot.get("entity_tags"),
+                privacy_level=snapshot.get("privacy_level"),
+                attributes=snapshot.get("attributes"),
+                expected_version=payload.expected_version,
+                change_reason=payload.reason,
+            ),
+            action="node.rolled_back",
+        )
+
+    async def relation_history(
+        self,
+        relation_id: str,
+    ) -> list[RelationVersionResponse]:
+        await self.get_relation(relation_id)
+        rows = (
+            await self.db.scalars(
+                select(RelationVersion)
+                .where(RelationVersion.relation_id == relation_id)
+                .order_by(RelationVersion.created_at.desc())
+            )
+        ).all()
+        return [
+            RelationVersionResponse(
+                version_id=item.id,
+                version=item.version,
+                snapshot=item.snapshot_json,
+                change_reason=item.change_reason,
+                created_by=item.created_by,
+                created_at=item.created_at,
+            )
+            for item in rows
+        ]
+
     async def create_relation(self, payload: RelationCreate) -> RelationResponse:
         await self.get_node(payload.source_node_id)
         await self.get_node(payload.target_node_id)
@@ -313,7 +545,9 @@ class GraphService:
             "evidence_support": payload.evidence_support,
             "graph_support": payload.graph_support,
             "model_confidence": payload.model_confidence,
+            "contradiction_penalty": payload.contradiction_penalty,
             "score_version": payload.score_version,
+            "calibration_version": payload.calibration_version,
         }
         await self.repository.store_relation_score(
             relation_id=result.relation_id,
@@ -369,16 +603,70 @@ class GraphService:
         )
         if not changes:
             raise AppError(400, "empty_update", "没有可更新的字段")
+        direction = {
+            key: changes.pop(key)
+            for key in ("source_node_id", "target_node_id")
+            if key in changes
+        }
         changes.update(
             {
                 "updated_at": datetime.now(UTC),
                 "version": current.version + 1,
             }
         )
-        updated = await self.repository.update_relation(relation_id, self.user.id, changes)
+        if direction:
+            source_id = str(
+                direction.get("source_node_id")
+                or current.source_node_id
+            )
+            target_id = str(
+                direction.get("target_node_id")
+                or current.target_node_id
+            )
+            if source_id == target_id:
+                raise AppError(400, "invalid_relation", "关系两端不能相同")
+            await self.get_node(source_id)
+            await self.get_node(target_id)
+            updated = await self.repository.replace_relation_endpoints(
+                relation_id=relation_id,
+                owner_id=self.user.id,
+                source_node_id=source_id,
+                target_node_id=target_id,
+                updated_at=changes["updated_at"],
+                version=changes["version"],
+            )
+            updates = {
+                key: value
+                for key, value in changes.items()
+                if key in {"relation_type", "confidence", "reason"}
+            }
+            if updates:
+                updated = await self.repository.update_relation(
+                    relation_id,
+                    self.user.id,
+                    updates,
+                )
+        else:
+            updated = await self.repository.update_relation(
+                relation_id,
+                self.user.id,
+                changes,
+            )
         if updated is None:
             raise AppError(404, "relation_not_found", "关系不存在")
+        if "confidence" in changes:
+            score = await self.repository.get_relation_score(relation_id, self.user.id)
+            if score is not None:
+                await self.repository.store_relation_score(
+                    relation_id=relation_id,
+                    owner_id=self.user.id,
+                    scores={**score, "confidence": changes["confidence"]},
+                    updated_at=datetime.now(UTC),
+                )
         result = RelationResponse.model_validate(updated)
+        score = await self.repository.get_relation_score(relation_id, self.user.id)
+        if score:
+            result = result.model_copy(update=score)
         await self._record_relation_version(
             result,
             payload.change_reason or "更新关系",
@@ -775,6 +1063,42 @@ class GraphService:
         if not refs:
             return node
         return node.model_copy(update={"material_refs": refs})
+
+    async def _find_duplicate(self, fingerprint: NodeFingerprint) -> DuplicateMatch | None:
+        candidates = await self.repository.list_fingerprint_candidates(self.user.id)
+        best: DuplicateMatch | None = None
+        for candidate in candidates:
+            distance = simhash_distance(fingerprint.simhash64, candidate["simhash64"])
+            if candidate["content_hash"] == fingerprint.content_hash:
+                return DuplicateMatch(
+                    node=candidate["node"],
+                    kind="exact_hash",
+                    similarity=1.0,
+                    simhash_distance=0,
+                )
+            similarity = 0.0
+            if (
+                fingerprint.embedding_model == candidate["embedding_model"]
+                and fingerprint.embedding_dimension == candidate["embedding_dimension"]
+            ):
+                similarity = cosine_similarity(
+                    fingerprint.embedding,
+                    candidate["embedding"],
+                )
+            if similarity < 0.85:
+                continue
+            kind = "embedding_duplicate" if similarity >= 0.92 else "embedding_near_duplicate"
+            if distance <= 3:
+                kind = "simhash_and_embedding"
+            match = DuplicateMatch(
+                node=candidate["node"],
+                kind=kind,
+                similarity=similarity,
+                simhash_distance=distance,
+            )
+            if best is None or match.similarity > best.similarity:
+                best = match
+        return best
 
     async def _transition_relation(
         self,

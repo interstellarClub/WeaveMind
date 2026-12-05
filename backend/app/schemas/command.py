@@ -8,8 +8,15 @@ class QQCommandRequest(BaseModel):
     account_id: str
     sender_open_id: str
     conversation_id: str
-    action: Literal["expand", "deepen", "critique", "fusion", "research"]
-    targets: list[str] = Field(min_length=1, max_length=5)
+    action: Literal[
+        "expand",
+        "deepen",
+        "critique",
+        "fusion",
+        "research",
+        "interpret",
+    ]
+    targets: list[str] = Field(default_factory=list, max_length=5)
     original_text: str = Field(max_length=10_000)
 
 

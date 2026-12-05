@@ -9,8 +9,12 @@ class MaterialReference(BaseModel):
     url: str
     filename: str
     mime_type: str
+    detected_mime: str = "application/octet-stream"
     media_type: str
     size: int
+    scan_status: str = "clean"
+    scan_reason: str | None = None
+    quarantined: bool = False
 
 
 class MaterialAssetResponse(MaterialReference):

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 
 from app.api.deps import CurrentUser, DatabaseSession
@@ -27,8 +27,18 @@ async def download_report(
     report_id: str,
     db: DatabaseSession,
     user: CurrentUser,
-) -> FileResponse:
+    format: str = Query(default="markdown", pattern="^(markdown|pdf)$"),
+) -> Response:
     service = ReportService(db, user)
+    if format == "pdf":
+        return Response(
+            content=await service.pdf_bytes(report_id),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{report_id}.pdf"',
+                "Cache-Control": "private, no-store",
+            },
+        )
     path = await service.file_path(report_id)
     return FileResponse(
         path,
@@ -43,10 +53,20 @@ async def download_report_public(
     expires_at: int,
     token: str,
     db: DatabaseSession,
-) -> FileResponse:
+    format: str = Query(default="markdown", pattern="^(markdown|pdf)$"),
+) -> Response:
     if not verify_report_download_token(report_id, expires_at, token):
         raise HTTPException(status_code=403, detail="报告下载链接无效或已过期")
     service = ReportService(db, user=None)
+    if format == "pdf":
+        return Response(
+            content=await service.public_pdf_bytes(report_id),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{report_id}.pdf"',
+                "Cache-Control": "private, no-store",
+            },
+        )
     path = await service.public_file_path(report_id)
     return FileResponse(
         path,

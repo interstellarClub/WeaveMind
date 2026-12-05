@@ -12,8 +12,10 @@ import {
 import { FormEvent, useRef, useState } from "react";
 
 import { api } from "../api/client";
+import { useI18n } from "../lib/i18n";
 
 export default function Inbox() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -39,7 +41,7 @@ export default function Inbox() {
     mutationFn: () => api.createSource(text, privacy),
     onSuccess: (result) => {
       setText("");
-      setMessage(`来源 ${result.source.id.slice(-8)} 已接收并开始整理`);
+      setMessage(t("来源 {id} 已接收并开始整理", { id: result.source.id.slice(-8) }));
       refresh();
     },
   });
@@ -49,7 +51,11 @@ export default function Inbox() {
       setFile(null);
       setNote("");
       if (fileInput.current) fileInput.current.value = "";
-      setMessage(`文件 ${result.source.media_refs[0]?.filename ?? ""} 已收录到素材库`);
+      setMessage(
+        t("文件 {name} 已收录到素材库", {
+          name: result.source.media_refs[0]?.filename ?? "",
+        }),
+      );
       refresh();
     },
   });
@@ -69,12 +75,10 @@ export default function Inbox() {
       <header className="page-header">
         <div>
           <p className="section-kicker">CAPTURE → NORMALIZE → CONNECT</p>
-          <h1>灵感收件箱</h1>
-          <p>
-            输入文字和文件中提取的文字生成知识节点；原始图片、音视频和文档统一收录到素材库。
-          </p>
+          <h1>{t("灵感收件箱")}</h1>
+          <p>{t("输入文字和文件中提取的文字生成知识节点；原始图片、音视频和文档统一收录到素材库。")}</p>
         </div>
-        <span className="count-badge">{sources.data?.length ?? 0} 条来源</span>
+        <span className="count-badge">{t("{count} 条来源", { count: sources.data?.length ?? 0 })}</span>
       </header>
 
       <div className="inbox-grid">
@@ -83,20 +87,20 @@ export default function Inbox() {
             <div className="panel-heading">
               <div>
                 <p className="section-kicker">QUICK CAPTURE</p>
-                <h2>记录一个新想法</h2>
+                <h2>{t("记录一个新想法")}</h2>
               </div>
               <Send size={18} />
             </div>
             <form className="capture-form" onSubmit={submitText}>
               <textarea
-                placeholder="现在想到什么？可以是一段观察、问题、矛盾或方案…"
+                placeholder={t("现在想到什么？可以是一段观察、问题、矛盾或方案…")}
                 rows={8}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
               <div className="capture-footer">
                 <label>
-                  隐私等级
+                  {t("隐私等级")}
                   <select value={privacy} onChange={(event) => setPrivacy(event.target.value)}>
                     <option>L0</option>
                     <option>L1</option>
@@ -109,7 +113,7 @@ export default function Inbox() {
                   disabled={!text.trim() || textMutation.isPending}
                   type="submit"
                 >
-                  {textMutation.isPending ? "正在接收…" : "提交灵感"}
+                  {textMutation.isPending ? t("正在接收…") : t("提交灵感")}
                 </button>
               </div>
               {textMutation.error && (
@@ -122,15 +126,15 @@ export default function Inbox() {
             <div className="panel-heading">
               <div>
                 <p className="section-kicker">MEDIA DROP</p>
-                <h2>上传文件或媒体</h2>
+                <h2>{t("上传文件或媒体")}</h2>
               </div>
               <Paperclip size={18} />
             </div>
             <form className="capture-form" onSubmit={submitFile}>
               <label className="file-drop">
                 <FileText size={22} />
-                <strong>{file?.name ?? "选择一个文件"}</strong>
-                <span>Markdown、文本、图片、语音或文档，最大 20 MB</span>
+                <strong>{file?.name ?? t("选择一个文件")}</strong>
+                <span>{t("Markdown、文本、图片、语音或文档，最大 20 MB")}</span>
                 <input
                   ref={fileInput}
                   type="file"
@@ -138,7 +142,7 @@ export default function Inbox() {
                 />
               </label>
               <label>
-                补充说明（可选）
+                {t("补充说明（可选）")}
                 <input value={note} onChange={(event) => setNote(event.target.value)} />
               </label>
               <button
@@ -146,7 +150,9 @@ export default function Inbox() {
                 disabled={!file || uploadMutation.isPending}
                 type="submit"
               >
-                {uploadMutation.isPending ? "正在安全保存…" : "上传并建立来源"}
+                {uploadMutation.isPending
+                  ? t("正在安全保存…")
+                  : t("上传并建立来源")}
               </button>
               {uploadMutation.error && (
                 <p className="form-error">{uploadMutation.error.message}</p>
@@ -159,7 +165,7 @@ export default function Inbox() {
           <div className="panel-heading">
             <div>
               <p className="section-kicker">RECENT INGESTION</p>
-              <h2>最近摄入</h2>
+              <h2>{t("最近摄入")}</h2>
             </div>
             <InboxIcon size={18} />
           </div>
@@ -172,15 +178,15 @@ export default function Inbox() {
                   <h3>
                     {source.media_refs[0]?.filename ||
                       source.raw_text.split("\n")[0].slice(0, 60) ||
-                      "未命名来源"}
+                      t("未命名来源")}
                   </h3>
                   <p>
                     {source.raw_text.slice(0, 150) ||
-                      `${source.media_refs.length} 个媒体对象已保存`}
+                      t("{count} 个媒体对象已保存", { count: source.media_refs.length })}
                   </p>
                   <small>
                     {source.channel} ·{" "}
-                    {new Date(source.received_at).toLocaleString("zh-CN")}
+                    {new Date(source.received_at).toLocaleString()}
                   </small>
                   {source.media_refs.some((ref) => ref.url) && (
                     <div className="source-media-links">
@@ -198,7 +204,7 @@ export default function Inbox() {
               </article>
             ))}
             {(sources.data?.length ?? 0) === 0 && (
-              <p className="empty-state">还没有来源记录，提交第一条灵感开始。</p>
+              <p className="empty-state">{t("还没有来源记录，提交第一条灵感开始。")}</p>
             )}
           </div>
         </section>

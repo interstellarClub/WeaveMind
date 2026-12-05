@@ -1,10 +1,13 @@
+from app.ai.privacy import sanitize_node_for_model
 from app.ai.providers import build_chat_model
 from app.core.config import get_settings
 from app.domain.nodes import NodeType
 from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationStatus, RelationType
 from app.schemas.graph import NodeResponse, RelationCreate
+from app.services.audit_service import write_audit
 from app.services.graph_service import GraphService
+from app.services.model_audit_service import record_model_invocations
 from app.services.relation_scorer import relation_passes, score_relation
 from app.services.retrieval_service import LocalRetrievalService
 
@@ -35,20 +38,45 @@ async def discover_relations(graph: GraphService, new_node: NodeResponse) -> Non
             if item.shared_terms
             else "similar"
         )
+        safe_source, source_redacted = sanitize_node_for_model(
+            new_node.model_dump(mode="json", exclude={"material_refs"})
+        )
+        safe_target, target_redacted = sanitize_node_for_model(
+            item.node.model_dump(mode="json", exclude={"material_refs"})
+        )
+        if source_redacted or target_redacted:
+            await write_audit(
+                graph.db,
+                actor_id=graph.user.id,
+                action="privacy.relation_context.redacted",
+                entity_type="node",
+                entity_id=new_node.node_id,
+                after_ref={
+                    "source_node_id": new_node.node_id,
+                    "target_node_id": item.node.node_id,
+                    "source_redacted": source_redacted,
+                    "target_redacted": target_redacted,
+                },
+                request_id=graph.request_id,
+            )
+            await graph.db.commit()
         validation = await model.generate_json(
             purpose="RelationJudge",
             payload={
-                "source": new_node.model_dump(
-                    mode="json",
-                    exclude={"material_refs"},
-                ),
-                "target": item.node.model_dump(
-                    mode="json",
-                    exclude={"material_refs"},
-                ),
+                "source": safe_source,
+                "target": safe_target,
                 "proposed_relation_type": relation_type,
             },
             privacy_level=PrivacyLevel(new_node.privacy_level),
+        )
+        await record_model_invocations(
+            graph.db,
+            user_id=graph.user.id,
+            task_id=None,
+            purpose="RelationJudge",
+            privacy_level=new_node.privacy_level.value,
+            output=validation,
+            prompt_version="relation-prompt-v2",
         )
         validated_type = str(validation.get("relation_type", relation_type))
         if validated_type in {value.value for value in RelationType}:
@@ -83,7 +111,10 @@ async def discover_relations(graph: GraphService, new_node: NodeResponse) -> Non
                 evidence_support=score.evidence_support,
                 graph_support=score.graph_support,
                 model_confidence=score.model_confidence,
+                contradiction_penalty=score.contradiction_penalty,
                 score_version=score.score_version,
+                calibration_version=score.calibration_version,
+                origin="automatic",
                 reason=(
                     "AI 自动建立：共享概念 " + "、".join(item.shared_terms[:6])
                     if item.shared_terms

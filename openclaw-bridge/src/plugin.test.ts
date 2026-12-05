@@ -48,6 +48,27 @@ describe("QQ media parsing", () => {
     expect(textFromQQBody(body)).toBe("记录一个关于知识管理的新想法");
     expect(mediaAttachments(body)[0]?.media_type).toBe("audio");
   });
+
+  it("removes OpenClaw attachment notices and ignores their synthetic fallback path", () => {
+    const imagePath =
+      "/Users/demo/.openclaw/media/qqbot/downloads/photo.jpg";
+    const body = [
+      `[Image attachment not analyzed: no image-understanding model  [{"media_id":"0:photo.jpg","temporary_ref":"${imagePath}"}]`,
+      `- Images: ${imagePath}`,
+      `[Attachment: /Users/demo/.openclaw/workspace/media/inbound/input-photo.jpg (image/jpeg)]`,
+    ].join("\n");
+
+    expect(textFromQQBody(body)).toBe("");
+    expect(mediaAttachments(body)).toEqual([
+      {
+        media_id: "0:photo.jpg",
+        media_type: "image",
+        filename: "photo.jpg",
+        mime_type: "image/jpeg",
+        temporary_ref: imagePath,
+      },
+    ]);
+  });
 });
 
 describe("parseQQCommand", () => {

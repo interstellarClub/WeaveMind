@@ -1,5 +1,6 @@
 import { Atom, Minus, Plus, RotateCcw } from "lucide-react";
 import {
+  MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   WheelEvent,
   useEffect,
@@ -9,6 +10,7 @@ import {
 } from "react";
 
 import type { NodeRecord, RelationRecord } from "../types";
+import { useI18n } from "../lib/i18n";
 
 const typeColors: Record<string, string> = {
   Inspiration: "#7eb8a8",
@@ -23,7 +25,12 @@ interface Props {
   nodes: NodeRecord[];
   relations: RelationRecord[];
   selectedNodeId: string | null;
-  onSelectNode: (nodeId: string) => void;
+  selectedNodeIds?: string[];
+  onSelectNode: (nodeId: string, additive?: boolean) => void;
+  onSelectNodes?: (nodeIds: string[]) => void;
+  onOpenNodeMenu?: (node: NodeRecord, clientX: number, clientY: number) => void;
+  connectSourceId?: string | null;
+  onConnectTarget?: (nodeId: string) => void;
   selectedRelationId?: string | null;
   onSelectRelation?: (relationId: string) => void;
   onPersistNodePosition?: (node: NodeRecord, x: number, y: number) => void;
@@ -187,7 +194,12 @@ export default function GraphCanvas({
   nodes,
   relations,
   selectedNodeId,
+  selectedNodeIds = [],
   onSelectNode,
+  onSelectNodes,
+  onOpenNodeMenu,
+  connectSourceId,
+  onConnectTarget,
   selectedRelationId,
   onSelectRelation,
   onPersistNodePosition,
@@ -195,10 +207,15 @@ export default function GraphCanvas({
   evolutionDuration = 8_000,
   evolutionPaused = false,
 }: Props) {
+  const { t } = useI18n();
   const svgRef = useRef<SVGSVGElement>(null);
   const [positions, setPositions] = useState<Map<string, Point>>(() => new Map());
   const [viewport, setViewport] = useState({ x: 0, y: 0, scale: 1 });
   const [physicsEnabled, setPhysicsEnabled] = useState(true);
+  const [selectionBox, setSelectionBox] = useState<{
+    start: Point;
+    end: Point;
+  } | null>(null);
   const positionsRef = useRef(positions);
   const velocities = useRef(new Map<string, Point>());
   const nodeDrag = useRef<{
@@ -212,6 +229,10 @@ export default function GraphCanvas({
     clientY: number;
     originX: number;
     originY: number;
+  } | null>(null);
+  const boxDrag = useRef<{
+    pointerId: number;
+    start: Point;
   } | null>(null);
 
   useEffect(() => {
@@ -340,6 +361,17 @@ export default function GraphCanvas({
   const startPan = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    if (event.shiftKey && onSelectNodes) {
+      const point = pointFromEvent(event);
+      const start = {
+        x: (point.x - viewport.x) / viewport.scale,
+        y: (point.y - viewport.y) / viewport.scale,
+      };
+      boxDrag.current = { pointerId: event.pointerId, start };
+      setSelectionBox({ start, end: start });
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     panDrag.current = {
       pointerId: event.pointerId,
       clientX: event.clientX,
@@ -351,6 +383,17 @@ export default function GraphCanvas({
   };
 
   const movePan = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (boxDrag.current?.pointerId === event.pointerId) {
+      const point = pointFromEvent(event);
+      setSelectionBox({
+        start: boxDrag.current.start,
+        end: {
+          x: (point.x - viewport.x) / viewport.scale,
+          y: (point.y - viewport.y) / viewport.scale,
+        },
+      });
+      return;
+    }
     const drag = panDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     setViewport((current) => ({
@@ -361,7 +404,39 @@ export default function GraphCanvas({
   };
 
   const finishPan = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (boxDrag.current?.pointerId === event.pointerId && selectionBox) {
+      const left = Math.min(selectionBox.start.x, selectionBox.end.x);
+      const right = Math.max(selectionBox.start.x, selectionBox.end.x);
+      const top = Math.min(selectionBox.start.y, selectionBox.end.y);
+      const bottom = Math.max(selectionBox.start.y, selectionBox.end.y);
+      const selected = nodes
+        .filter((node) => {
+          const position = positions.get(node.node_id);
+          return (
+            position &&
+            position.x >= left &&
+            position.x <= right &&
+            position.y >= top &&
+            position.y <= bottom
+          );
+        })
+        .map((node) => node.node_id);
+      onSelectNodes?.(selected);
+      boxDrag.current = null;
+      setSelectionBox(null);
+      return;
+    }
     if (panDrag.current?.pointerId === event.pointerId) panDrag.current = null;
+  };
+
+  const focusNode = (node: NodeRecord) => {
+    const position = positions.get(node.node_id);
+    if (!position) return;
+    setViewport((current) => ({
+      scale: 1.45,
+      x: WIDTH / 2 - position.x * 1.45,
+      y: HEIGHT / 2 - position.y * 1.45,
+    }));
   };
 
   const relationElements = useMemo(
@@ -399,7 +474,7 @@ export default function GraphCanvas({
       }
     >
       <svg
-        aria-label="知识图谱画布"
+        aria-label={t("知识图谱画布")}
         onPointerDown={startPan}
         onPointerMove={movePan}
         onPointerUp={finishPan}
@@ -455,7 +530,10 @@ export default function GraphCanvas({
             {nodes.map((node) => {
               const position = positions.get(node.node_id);
               if (!position) return null;
-              const selected = node.node_id === selectedNodeId;
+              const selected =
+                node.node_id === selectedNodeId ||
+                selectedNodeIds.includes(node.node_id) ||
+                node.node_id === connectSourceId;
               const color = typeColors[node.type] ?? "#9bb7ff";
               const radius = node.type === "TopicRoot" ? 21 : 16;
               const gradientId = `star-${node.node_id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -469,7 +547,21 @@ export default function GraphCanvas({
                   key={node.node_id}
                   onClick={(event) => {
                     event.stopPropagation();
-                    onSelectNode(node.node_id);
+                    if (connectSourceId && connectSourceId !== node.node_id) {
+                      onConnectTarget?.(node.node_id);
+                      return;
+                    }
+                    onSelectNode(node.node_id, event.shiftKey);
+                  }}
+                  onContextMenu={(event: ReactMouseEvent) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setSelectionBox(null);
+                    onOpenNodeMenu?.(node, event.clientX, event.clientY);
+                  }}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                    focusNode(node);
                   }}
                   onPointerCancel={finishNodeDrag}
                   onPointerDown={(event) => startNodeDrag(event, node)}
@@ -531,6 +623,18 @@ export default function GraphCanvas({
               );
             })}
           </g>
+          {selectionBox && (
+            <rect
+              className="graph-selection-box"
+              fill="rgba(123, 188, 214, 0.16)"
+              height={Math.abs(selectionBox.end.y - selectionBox.start.y)}
+              stroke="rgba(166, 226, 243, 0.85)"
+              strokeDasharray="6 4"
+              width={Math.abs(selectionBox.end.x - selectionBox.start.x)}
+              x={Math.min(selectionBox.start.x, selectionBox.end.x)}
+              y={Math.min(selectionBox.start.y, selectionBox.end.y)}
+            />
+          )}
         </g>
       </svg>
       <div className="graph-zoom-controls">
@@ -538,14 +642,14 @@ export default function GraphCanvas({
           aria-pressed={physicsEnabled}
           className={physicsEnabled ? "physics-active" : ""}
           onClick={() => setPhysicsEnabled((enabled) => !enabled)}
-          title={physicsEnabled ? "暂停物理引擎" : "启动物理引擎"}
+          title={physicsEnabled ? t("暂停物理引擎") : t("启动物理引擎")}
           type="button"
         >
           <Atom size={15} />
         </button>
-        <button onClick={() => zoomAt(1.2)} title="放大" type="button"><Plus size={15} /></button>
-        <button onClick={() => zoomAt(0.83)} title="缩小" type="button"><Minus size={15} /></button>
-        <button onClick={() => setViewport({ x: 0, y: 0, scale: 1 })} title="重置视图" type="button"><RotateCcw size={14} /></button>
+        <button onClick={() => zoomAt(1.2)} title={t("放大")} type="button"><Plus size={15} /></button>
+        <button onClick={() => zoomAt(0.83)} title={t("缩小")} type="button"><Minus size={15} /></button>
+        <button onClick={() => setViewport({ x: 0, y: 0, scale: 1 })} title={t("重置视图")} type="button"><RotateCcw size={14} /></button>
         <span>{Math.round(viewport.scale * 100)}%</span>
       </div>
     </div>

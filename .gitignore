@@ -8,6 +8,7 @@ htmlcov/
 .env
 .DS_Store
 .idea/
+.workbuddy/
 
 frontend/node_modules/
 frontend/dist/
@@ -22,4 +23,7 @@ backend/migrations/versions/__pycache__/
 *.ladybug
 *.lbug
 *.log
+
+# Local demo recording; distributed separately when needed.
+/*.mp4
 

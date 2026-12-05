@@ -15,7 +15,7 @@ from app.repositories.sql.models import (
     User,
 )
 from app.schemas.graph import NodeResponse, RelationResponse, SubgraphResponse
-from app.services.report_service import ReportService
+from app.services.report_service import ReportService, _render_report_pdf
 from app.worker.main import claim_job, recover_expired_jobs
 from app.worker.processor import _collect_candidates, process_job
 from sqlalchemy import func, select
@@ -84,6 +84,7 @@ class FakeGraphClient:
         self.user_id = user_id
         self.nodes: list[dict] = []
         self.relations: list[dict] = []
+        self.ingested_sources: list[str] = []
 
     async def context(self, user_id: str, node_id: str) -> SubgraphResponse:
         return SubgraphResponse(
@@ -133,6 +134,9 @@ class FakeGraphClient:
             updated_at=now,
             version=1,
         )
+
+    async def ingest_source(self, user_id: str, source_id: str) -> None:
+        self.ingested_sources.append(source_id)
 
 
 @pytest.fixture
@@ -206,7 +210,7 @@ async def test_worker_runs_dag_and_creates_candidates(
     assert job.result_json["candidate_node_ids"]
     assert job.result_json["report_id"] == report.id
     assert job.result_json["evidence_snapshot_id"] == snapshot.id
-    assert step_count == 6
+    assert step_count == 11
     assert {"task.started", "task.step.completed", "task.completed"} <= event_types
     assert client.nodes
     assert client.relations
@@ -218,6 +222,8 @@ async def test_worker_runs_dag_and_creates_candidates(
         detail = await ReportService(db, user).get(report.id)
     assert "# " in detail.content
     assert "最小可验证下一步" in detail.content
+    assert "## 10. 引用列表与证据快照" in detail.content
+    assert _render_report_pdf(detail.content).startswith(b"%PDF")
 
 
 async def test_expired_lease_is_recovered_and_reclaimed(
@@ -237,3 +243,34 @@ async def test_expired_lease_is_recovered_and_reclaimed(
     assert claimed.id == job_id
     assert claimed.status == "claimed"
     assert claimed.lease_owner == "worker-recovered"
+
+
+async def test_source_ingestion_runs_through_durable_worker(
+    worker_db: tuple[async_sessionmaker[AsyncSession], str, str],
+) -> None:
+    factory, user_id, _ = worker_db
+    async with factory() as db:
+        job = Job(
+            user_id=user_id,
+            type="source_ingest",
+            status="claimed",
+            lease_owner="source-worker",
+            payload_json={"source_id": "source-durable", "run_id": "run-durable"},
+        )
+        db.add(job)
+        await db.commit()
+        job_id = job.id
+    client = FakeGraphClient(user_id)
+
+    await process_job(
+        job_id,
+        worker_id="source-worker",
+        client=client,
+        session_factory=factory,
+    )
+
+    async with factory() as db:
+        completed = await db.scalar(select(Job).where(Job.id == job_id))
+    assert completed.status == "succeeded"
+    assert completed.result_json["source_id"] == "source-durable"
+    assert client.ingested_sources == ["source-durable"]

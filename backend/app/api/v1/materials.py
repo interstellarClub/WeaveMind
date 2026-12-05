@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, Response
 
 from app.api.deps import CurrentUser, DatabaseSession
 from app.core.config import get_settings
+from app.core.errors import AppError
 from app.schemas.material import MaterialAssetResponse
 from app.services.material_service import MaterialService
 from app.services.object_store import ObjectStore
@@ -41,6 +42,13 @@ async def download_material(
 ) -> Response:
     service = _service(db, user)
     asset = await service.get_asset_record(material_id)
+    if asset.quarantined:
+        raise AppError(
+            423,
+            "material_quarantined",
+            "素材因安全扫描未通过而被隔离",
+            {"reason": asset.scan_reason},
+        )
     if not service.objects.exists(asset.object_id):
         return Response(status_code=404)
     return Response(

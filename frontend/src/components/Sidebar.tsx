@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import type { User } from "../types";
+import { useI18n } from "../lib/i18n";
 
 export type View =
   | "dashboard"
@@ -48,6 +49,7 @@ export default function Sidebar({
   onNavigate,
   onLogout,
 }: Props) {
+  const { t } = useI18n();
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -56,7 +58,7 @@ export default function Sidebar({
         </span>
         <div>
           <strong>WeaveMind</strong>
-          <small>灵感图谱</small>
+          <small>{t("灵感图谱")}</small>
         </div>
       </div>
       <nav>
@@ -68,14 +70,14 @@ export default function Sidebar({
             type="button"
           >
             <Icon size={17} />
-            {label}
+            {t(label)}
           </button>
         ))}
       </nav>
       <div className="sidebar-bottom">
         <div className="connection">
           <i className={connected ? "live" : ""} />
-          {connected ? "实时事件已连接" : "正在连接事件流"}
+          {connected ? t("实时事件已连接") : t("正在连接事件流")}
         </div>
         <div className="profile">
           <span>{user.display_name.slice(0, 1).toUpperCase()}</span>
@@ -83,7 +85,7 @@ export default function Sidebar({
             <strong>{user.display_name}</strong>
             <small>@{user.username}</small>
           </div>
-          <button aria-label="退出登录" onClick={onLogout} type="button">
+          <button aria-label={t("退出登录")} onClick={onLogout} type="button">
             <LogOut size={16} />
           </button>
         </div>

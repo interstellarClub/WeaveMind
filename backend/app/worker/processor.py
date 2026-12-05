@@ -1,3 +1,4 @@
+import asyncio
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -5,16 +6,20 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai.privacy import sanitize_model_context
 from app.ai.providers import ChatModel, build_chat_model
 from app.core.config import get_settings
 from app.domain.nodes import NodeType
 from app.domain.privacy import PrivacyLevel
 from app.domain.relations import RelationType
-from app.repositories.sql.models import EvidenceSnapshot, Job, OutboxMessage, TaskStep
+from app.repositories.sql.models import EvidenceSnapshot, Job, OutboxMessage, TaskStep, User
 from app.repositories.sql.session import SessionLocal
+from app.services.admission_service import AdmissionService
+from app.services.audit_service import write_audit
 from app.services.event_service import EventService
 from app.services.growth_service import GrowthService
-from app.services.relation_scorer import relation_passes, score_relation_text
+from app.services.model_audit_service import record_model_invocations
+from app.services.relation_scorer import score_relation_text
 from app.services.report_service import create_workflow_report, report_download_token
 from app.worker.client import GraphCommandClient
 from app.workflows.dag import DAGExecutor
@@ -136,19 +141,21 @@ async def _run_agent(
     context: dict[str, Any],
     model: ChatModel,
     privacy: PrivacyLevel,
+    session_lock: asyncio.Lock,
 ) -> dict[str, Any]:
-    step.status = "running"
-    step.started_at = datetime.now(UTC)
-    job.heartbeat_at = datetime.now(UTC)
-    job.lease_until = datetime.now(UTC) + timedelta(seconds=60)
-    await session.commit()
-    await _emit(
-        session,
-        user_id=job.user_id,
-        task_id=job.id,
-        event_type="task.step.started",
-        payload={"task_id": job.id, "step_key": step.step_key, "role": role},
-    )
+    async with session_lock:
+        step.status = "running"
+        step.started_at = datetime.now(UTC)
+        job.heartbeat_at = datetime.now(UTC)
+        job.lease_until = datetime.now(UTC) + timedelta(seconds=60)
+        await session.commit()
+        await _emit(
+            session,
+            user_id=job.user_id,
+            task_id=job.id,
+            event_type="task.step.started",
+            payload={"task_id": job.id, "step_key": step.step_key, "role": role},
+        )
     payload = {
         **context,
         "task_type": job.type,
@@ -157,29 +164,41 @@ async def _run_agent(
         "critic": outputs.get("critic", {}),
         "fusion": outputs.get("fusion", {}),
     }
-    if role == "Retriever":
-        output = context
-    else:
-        output = await model.generate_json(
+    output = (
+        context
+        if role == "Retriever"
+        else await model.generate_json(
             purpose=role,
             payload=payload,
             privacy_level=privacy,
         )
-    step.status = "completed"
-    step.output_ref = output
-    step.finished_at = datetime.now(UTC)
-    await session.commit()
-    await _emit(
-        session,
-        user_id=job.user_id,
-        task_id=job.id,
-        event_type="task.step.completed",
-        payload={
-            "task_id": job.id,
-            "step_key": step.step_key,
-            "role": role,
-        },
     )
+    async with session_lock:
+        if role != "Retriever":
+            await record_model_invocations(
+                session,
+                user_id=job.user_id,
+                task_id=job.id,
+                purpose=role,
+                privacy_level=privacy.value,
+                output=output,
+                prompt_version="workflow-prompt-v2",
+            )
+        step.status = "completed"
+        step.output_ref = output
+        step.finished_at = datetime.now(UTC)
+        await session.commit()
+        await _emit(
+            session,
+            user_id=job.user_id,
+            task_id=job.id,
+            event_type="task.step.completed",
+            payload={
+                "task_id": job.id,
+                "step_key": step.step_key,
+                "role": role,
+            },
+        )
     return output
 
 
@@ -206,6 +225,25 @@ async def process_job(
             payload={"task_id": job.id, "worker_id": worker_id},
         )
         try:
+            if job.type == "source_ingest":
+                source_id = str(job.payload_json.get("source_id", ""))
+                if not source_id:
+                    raise ValueError("source ingestion task requires source_id")
+                await client.ingest_source(job.user_id, source_id)
+                job.status = "succeeded"
+                job.completed_at = datetime.now(UTC)
+                job.result_json = {"source_id": source_id}
+                job.last_error_code = None
+                job.last_error_summary = None
+                await session.commit()
+                await _emit(
+                    session,
+                    user_id=job.user_id,
+                    task_id=job.id,
+                    event_type="task.completed",
+                    payload={"task_id": job.id, "result": job.result_json},
+                )
+                return
             center_ids = job.payload_json.get("context", {}).get("center_node_ids", [])
             if not center_ids:
                 raise ValueError("task requires a center node")
@@ -215,10 +253,24 @@ async def process_job(
                 "center": center.model_dump(mode="json"),
                 "related_nodes": [node.model_dump(mode="json") for node in graph_context.nodes[1:]],
             }
+            safe_context, redacted_node_ids = sanitize_model_context(context)
+            if redacted_node_ids:
+                await write_audit(
+                    session,
+                    actor_id=job.user_id,
+                    action="privacy.model_context.redacted",
+                    entity_type="task",
+                    entity_id=job.id,
+                    after_ref={
+                        "center_node_id": center.node_id,
+                        "redacted_node_ids": redacted_node_ids,
+                    },
+                )
+                await session.commit()
             snapshot = EvidenceSnapshot(
                 task_id=job.id,
                 snapshot_json={
-                    **context,
+                    **safe_context,
                     "captured_at": datetime.now(UTC).isoformat(),
                 },
             )
@@ -228,19 +280,28 @@ async def process_job(
             privacy = PrivacyLevel(center.privacy_level)
             model = build_chat_model(settings)
             steps = plan_for(job.type)
-            step_models = {
-                definition.key: TaskStep(
-                    task_id=job.id,
-                    step_key=definition.key,
-                    agent_role=definition.role,
-                    status="pending",
+            existing_steps = (
+                await session.scalars(
+                    select(TaskStep).where(TaskStep.task_id == job.id)
                 )
-                for definition in steps
-            }
-            session.add_all(step_models.values())
+            ).all()
+            existing_by_key = {step.step_key: step for step in existing_steps}
+            step_models = {}
+            for definition in steps:
+                step = existing_by_key.get(definition.key)
+                if step is None:
+                    step = TaskStep(
+                        task_id=job.id,
+                        step_key=definition.key,
+                        agent_role=definition.role,
+                        status="pending",
+                    )
+                    session.add(step)
+                step_models[definition.key] = step
             await session.commit()
 
             runners = {}
+            session_lock = asyncio.Lock()
             for definition in steps:
 
                 async def runner(
@@ -253,20 +314,28 @@ async def process_job(
                         step=step_models[definition.key],
                         role=definition.role,
                         outputs=outputs,
-                        context=context,
+                        context=safe_context,
                         model=model,
                         privacy=privacy,
+                        session_lock=session_lock,
                     )
 
                 runners[definition.key] = runner
 
-            outputs = await DAGExecutor(steps, runners).run({})
+            restored_outputs = {
+                step.step_key: step.output_ref
+                for step in existing_steps
+                if step.status == "completed" and step.output_ref
+            }
+            outputs = await DAGExecutor(steps, runners).run(restored_outputs)
             await session.refresh(job)
             if job.status == "cancelled":
                 return
             synthesis = outputs["synthesizer"]
             candidates = _collect_candidates(outputs)
-            policy = await GrowthService(session, None).policy()
+            user = await session.scalar(select(User).where(User.id == job.user_id))
+            growth = GrowthService(session, None, user)
+            policy = await growth.policy()
             options = job.payload_json.get("options", {})
             generation_depth = int(options.get("generation_depth", 0))
             policy.validate_depth(
@@ -293,11 +362,24 @@ async def process_job(
                     relation_type=relation_type,
                     model_confidence=model_confidence,
                 )
-                admitted, value_score, suppression_reason = policy.admit(score)
-                if admitted and not relation_passes(score, relation_type):
-                    admitted = False
-                    suppression_reason = "relation_below_threshold"
-                if not admitted:
+                admission = AdmissionService().admit_candidate(
+                    score,
+                    relation_type=relation_type,
+                    policy=policy,
+                )
+                if not admission.admitted:
+                    await growth.record_suppression(
+                        task_id=job.id,
+                        center_node_id=center.node_id,
+                        topic_ids=[],
+                        candidate=candidate,
+                        decision=admission,
+                        model_versions={
+                            "ensemble": candidate.get("_ensemble", {}),
+                            "model": model.name,
+                        },
+                        prompt_version="workflow-prompt-v2",
+                    )
                     await _emit(
                         session,
                         user_id=job.user_id,
@@ -306,8 +388,8 @@ async def process_job(
                         payload={
                             "task_id": job.id,
                             "title": candidate.get("title", ""),
-                            "reason": suppression_reason,
-                            "value_score": value_score,
+                            "reason": admission.reason,
+                            "admission": admission.as_dict(),
                         },
                     )
                     continue
@@ -340,7 +422,10 @@ async def process_job(
                         "evidence_support": score.evidence_support,
                         "graph_support": score.graph_support,
                         "model_confidence": score.model_confidence,
+                        "contradiction_penalty": score.contradiction_penalty,
                         "score_version": score.score_version,
+                        "calibration_version": score.calibration_version,
+                        "origin": "automatic",
                         "status": "active",
                     },
                 )
@@ -394,6 +479,7 @@ async def process_job(
                 f"http://127.0.0.1:8000/api/v1/reports/{report.id}/download-public"
                 f"?expires_at={expires_at}&token={download_token}"
             )
+            pdf_download_url = f"{download_url}&format=pdf"
             qq_recipient = job.payload_json.get("context", {}).get("qq_recipient")
             if job.payload_json.get("entrypoint") == "qq" and qq_recipient:
                 session.add(
@@ -405,6 +491,7 @@ async def process_job(
                             "text": f"{report.title} 已生成",
                             "report_id": report.id,
                             "download_url": download_url,
+                            "pdf_download_url": pdf_download_url,
                         },
                         idempotency_key=f"qq-report-{report.id}",
                     )
@@ -449,10 +536,15 @@ async def process_job(
             job.lease_owner = None
             job.lease_until = None
             if job.retry_count <= job.max_retries:
+                delay_seconds = min(3600, 5 * (2 ** max(job.retry_count - 1, 0)))
                 job.status = "retry_waiting"
+                job.next_attempt_at = datetime.now(UTC) + timedelta(
+                    seconds=delay_seconds
+                )
                 event_type = "task.retry_waiting"
             else:
                 job.status = "dead_letter"
+                job.next_attempt_at = None
                 job.completed_at = datetime.now(UTC)
                 event_type = "task.failed"
             await session.commit()

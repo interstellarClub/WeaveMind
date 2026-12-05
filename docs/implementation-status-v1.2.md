@@ -1,5 +1,7 @@
 # v1.2 Implementation Status
 
+> 最新逐项状态见 [v1.2 待完成功能清单](./v1.2-待完成功能.md)。
+
 ## Implemented
 
 - Unified `KnowledgeNode v2` extension fields are represented by graph-side
@@ -41,5 +43,23 @@
 - Expand the relation evaluation set, calibrate confidence, and establish
   release gates from real sampled results.
 
-The current implementation is therefore an incremental v1.2 rollout, not a
-claim that the pure-graph migration is complete.
+Additional implementation completed on 2026-12-05:
+
+- Complete business graph schema, versioned graph migrations and an idempotent
+  SQLite-to-Ladybug mirror/reconciliation tool.
+- SHA-256, SimHash and Embedding duplicate cascade; fingerprint recomputation
+  on content changes.
+- Recursive per-node privacy filtering and external model call audit.
+- Complete `KnowledgeNode v2`, calibrated relation scores, unified admission,
+  topic governance APIs and persistent growth boundaries.
+- STT/vision/video-frame providers, media quarantine and MIME signature checks.
+- Parallel DAG, checkpoint restore, expanded agents, ten-section Markdown and
+  PDF reports, citation verification, commitments and reminders.
+- Single-page graph filters, box/multi-select, context menu, canvas linking,
+  topic assignment, version rollback, suppression panels and event-based replay.
+- Quantified relation evaluation, graph-quality evaluation, performance
+  benchmark, consistency backup/restore and frontend interaction tests.
+
+The current implementation is therefore a substantially complete v1.2 feature
+rollout. The remaining architecture blocker is the final repository/runtime
+switch from SQLite/SQLAlchemy/Alembic to the already-populated business graph.

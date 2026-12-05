@@ -52,8 +52,12 @@ export interface MaterialReference {
   url: string;
   filename: string;
   mime_type: string;
+  detected_mime?: string;
   media_type: string;
   size: number;
+  scan_status?: string;
+  scan_reason?: string | null;
+  quarantined?: boolean;
 }
 
 export interface MaterialAssetRecord extends MaterialReference {
@@ -65,13 +69,26 @@ export interface MaterialAssetRecord extends MaterialReference {
 export interface NodeRecord {
   node_id: string;
   owner_id: string;
+  schema_version: number;
   type: NodeType;
+  language: string;
   title: string;
   content: string;
   content_summary: string;
   entity_tags: string[];
   status: NodeStatus;
+  origin: string;
+  generation_depth: number;
   privacy_level: string;
+  quality_score: number;
+  value_score: number;
+  novelty_score: number;
+  topic_fit_score: number;
+  manual_override: boolean;
+  status_reason: string;
+  primary_source_id: string | null;
+  source_count: number;
+  evidence_count: number;
   source_ids: string[];
   material_refs: MaterialReference[];
   embedding_model: string;
@@ -82,8 +99,19 @@ export interface NodeRecord {
   updated_at: string;
   version: number;
   created_by: string;
+  updated_by: string | null;
+  last_manual_edit_at: string | null;
+  manual_edit_count: number;
+  attributes: Record<string, unknown>;
+  topic_key: string | null;
+  topic_aliases: string[];
+  member_count: number;
+  topic_stability: number;
+  induction_source: string | null;
   layout_x: number | null;
   layout_y: number | null;
+  display_color: string | null;
+  display_pinned: boolean;
 }
 
 export interface RelationRecord {
@@ -100,7 +128,11 @@ export interface RelationRecord {
   evidence_support?: number;
   graph_support?: number;
   model_confidence?: number;
+  contradiction_penalty?: number;
   score_version?: string;
+  calibration_version?: string;
+  origin: string;
+  manual_override: boolean;
   activity_weight: number;
   evidence_refs: string[];
   reason: string;
@@ -121,6 +153,15 @@ export interface Subgraph {
   nodes: NodeRecord[];
   relations: RelationRecord[];
   depth: number;
+}
+
+export interface EvolutionFrame {
+  sequence: number;
+  timestamp: string;
+  event_type: string;
+  summary: string;
+  nodes: NodeRecord[];
+  relations: RelationRecord[];
 }
 
 export interface PendingGovernance {
@@ -237,6 +278,10 @@ export interface CommitmentRecord {
   description: string;
   due_at: string | null;
   status: string;
+  reminder_sent_at?: string | null;
+  last_revisit_at?: string | null;
+  revisit_count?: number;
+  last_revisit_note?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -264,6 +309,13 @@ export interface GrowthPolicy {
   min_association_score: number;
   min_value_score: number;
   max_redundancy: number;
+  daily_node_limit: number;
+  daily_topic_node_limit: number;
+  node_cooldown_hours: number;
+  topic_cooldown_hours: number;
+  max_direct_children: number;
+  quality_pause_threshold: number;
+  inactive_archive_days: number;
 }
 
 export interface GrowthStatus {
@@ -272,6 +324,57 @@ export interface GrowthStatus {
   topic_count: number;
   relation_count: number;
   queued_tasks: number;
+  paused: boolean;
+}
+
+export interface GrowthSuppression {
+  id: string;
+  task_id: string | null;
+  center_node_id: string;
+  topic_id: string | null;
+  title: string;
+  content: string;
+  content_hash: string | null;
+  reason: string;
+  association_score: number;
+  confidence: number;
+  value_score: number;
+  contradiction_penalty: number;
+  score_version: string;
+  calibration_version: string;
+  model_versions: Record<string, unknown>;
+  prompt_version: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface NodeActivity {
+  versions: Array<{
+    version_id: string;
+    version: number;
+    snapshot: NodeRecord;
+    change_reason: string | null;
+    created_by: string;
+    created_at: string;
+  }>;
+  sources: Array<{
+    id: string;
+    channel: string;
+    received_at: string;
+    raw_text: string;
+  }>;
+  tasks: Array<{
+    id: string;
+    type: string;
+    status: string;
+    created_at: string;
+  }>;
+  reports: Array<{
+    id: string;
+    title: string;
+    format: string;
+    created_at: string;
+  }>;
 }
 
 export interface QualitySummary {
@@ -305,6 +408,15 @@ export interface ModelStatus {
   }>;
 }
 
+export interface ModelProviderConfig {
+  name: string;
+  provider: string;
+  base_url?: string;
+  model?: string;
+  has_api_key?: boolean;
+  api_key?: string;
+}
+
 export interface NodeCreatePayload {
   type: NodeType;
   title: string;
@@ -313,6 +425,8 @@ export interface NodeCreatePayload {
   entity_tags?: string[];
   status?: "staged" | "promoted";
   privacy_level?: string;
+  source_ids?: string[];
+  material_ids?: string[];
 }
 
 export interface NodeUpdatePayload {
@@ -322,6 +436,9 @@ export interface NodeUpdatePayload {
   type?: NodeType;
   entity_tags?: string[];
   privacy_level?: string;
+  quality_score?: number;
+  attributes?: Record<string, unknown>;
+  manual_override?: boolean;
   layout_x?: number;
   layout_y?: number;
   expected_version: number;
@@ -334,6 +451,16 @@ export interface RelationCreatePayload {
   relation_type: string;
   reason?: string;
   confidence?: number;
+  association_score?: number;
+  semantic_similarity?: number;
+  lexical_similarity?: number;
+  topic_cohesion?: number;
+  evidence_support?: number;
+  graph_support?: number;
+  model_confidence?: number;
+  contradiction_penalty?: number;
+  origin?: string;
+  manual_override?: boolean;
   evidence_refs?: string[];
 }
 

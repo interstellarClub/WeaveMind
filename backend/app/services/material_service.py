@@ -64,6 +64,9 @@ class MaterialService:
             )
             filename = str(original.get("filename") or f"material-{object_id[:8]}")
             mime_type = str(original.get("mime_type") or "application/octet-stream")
+            detected_mime = str(
+                original.get("detected_mime") or "application/octet-stream"
+            )
             size = int(original.get("size") or self.objects.path_for(object_id).stat().st_size)
             media_type = str(
                 original.get("media_type") or classify_media(mime_type, filename)
@@ -77,17 +80,25 @@ class MaterialService:
                     object_id=object_id,
                     filename=filename,
                     mime_type=mime_type,
+                    detected_mime=detected_mime,
                     media_type=media_type,
                     size=size,
                     url=material_url(material_id),
+                    scan_status=str(original.get("scan_status") or "clean"),
+                    scan_reason=original.get("scan_reason"),
+                    quarantined=bool(original.get("quarantined") or False),
                 )
                 self.db.add(asset)
             else:
                 asset.filename = filename
                 asset.mime_type = mime_type
+                asset.detected_mime = detected_mime
                 asset.media_type = media_type
                 asset.size = size
                 asset.url = material_url(asset.id)
+                asset.scan_status = str(original.get("scan_status") or "clean")
+                asset.scan_reason = original.get("scan_reason")
+                asset.quarantined = bool(original.get("quarantined") or False)
             enriched.append(self._reference(asset).model_dump(mode="json"))
         await self.db.flush()
         return enriched
@@ -218,8 +229,12 @@ class MaterialService:
             url=asset.url,
             filename=asset.filename,
             mime_type=asset.mime_type,
+            detected_mime=asset.detected_mime,
             media_type=asset.media_type,
             size=asset.size,
+            scan_status=asset.scan_status,
+            scan_reason=asset.scan_reason,
+            quarantined=asset.quarantined,
         )
 
     @classmethod

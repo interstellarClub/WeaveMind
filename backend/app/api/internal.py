@@ -1,11 +1,14 @@
 import difflib
 import hmac
+import time
+from collections import defaultdict, deque
 from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.ai.command_router import interpret_qq_command
 from app.api.deps import DatabaseSession, GraphStoreDep, SessionFactoryDep
 from app.core.config import get_settings
 from app.integrations.openclaw.protocol import QQChannelEvent
@@ -21,19 +24,32 @@ from app.schemas.graph import (
 from app.schemas.task import AITaskCreate
 from app.services.graph_service import GraphService
 from app.services.integration_service import IntegrationService
+from app.services.model_audit_service import record_model_invocations
 from app.services.source_service import process_pending_source
 from app.services.task_service import TaskService
 from app.services.topic_service import TopicService
 
 router = APIRouter()
+_RATE_WINDOW_SECONDS = 60
+_RATE_LIMIT = 300
+_request_windows: dict[str, deque[float]] = defaultdict(deque)
 
 
 def require_internal_token(
+    request: Request,
     x_internal_token: str = Header(default="", alias="X-Internal-Token"),
 ) -> None:
     expected = get_settings().internal_api_token
     if not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(status_code=401, detail="内部服务凭据无效")
+    key = f"{request.client.host if request.client else 'local'}:{x_internal_token[:8]}"
+    now = time.monotonic()
+    window = _request_windows[key]
+    while window and now - window[0] >= _RATE_WINDOW_SECONDS:
+        window.popleft()
+    if len(window) >= _RATE_LIMIT:
+        raise HTTPException(status_code=429, detail="内部接口请求过于频繁")
+    window.append(now)
 
 
 class GraphCommandRequest(BaseModel):
@@ -55,7 +71,10 @@ def _resolve_target(target: str, nodes: list[NodeResponse]) -> NodeResponse | No
     normalized = target.strip().casefold()
     if not normalized:
         return None
-    exact = [node for node in nodes if node.title.casefold() == normalized]
+    exact = sorted(
+        (node for node in nodes if node.title.casefold() == normalized),
+        key=lambda node: node.type.value == "TopicRoot",
+    )
     if exact:
         return exact[0]
     ranked = sorted(
@@ -75,7 +94,11 @@ def _resolve_target(target: str, nodes: list[NodeResponse]) -> NodeResponse | No
     return ranked[0] if score >= 0.45 else None
 
 
-@router.post("/commands/qq", response_model=QQCommandResponse)
+@router.post(
+    "/commands/qq",
+    response_model=QQCommandResponse,
+    dependencies=[Depends(require_internal_token)],
+)
 async def qq_command(
     body: QQCommandRequest,
     request: Request,
@@ -104,13 +127,39 @@ async def qq_command(
         user,
         request_id=request.state.request_id,
     )
-    nodes = [node for node in await graph.list_nodes(limit=300) if node.type.value != "TopicRoot"]
+    nodes = await graph.list_nodes(limit=300)
+    if body.action == "interpret":
+        interpretation = await interpret_qq_command(
+            body.original_text,
+            [node.model_dump(mode="json") for node in nodes],
+        )
+        if interpretation.model_output is not None:
+            await record_model_invocations(
+                db,
+                user_id=user.id,
+                task_id=None,
+                purpose="QQCommandRouter",
+                privacy_level="L1",
+                output=interpretation.model_output,
+                prompt_version="qq-command-prompt-v2",
+            )
+            await db.commit()
+        if not interpretation.understood or interpretation.action is None:
+            return QQCommandResponse(
+                accepted=False,
+                reply=interpretation.reply or "无法理解该指令。",
+            )
+        action = interpretation.action
+        target_texts = interpretation.targets
+    else:
+        action = body.action
+        target_texts = body.targets
     resolved = []
-    for target in body.targets:
+    for target in target_texts:
         node = _resolve_target(target, nodes)
         if node is not None and all(item.node_id != node.node_id for item in resolved):
             resolved.append(node)
-    minimum = 2 if body.action == "fusion" else 1
+    minimum = 2 if action == "fusion" else 1
     if len(resolved) < minimum:
         return QQCommandResponse(
             accepted=False,
@@ -120,7 +169,7 @@ async def qq_command(
         AITaskCreate(
             input_text=body.original_text,
             entrypoint="qq",
-            task_type=body.action,
+            task_type=action,
             context={
                 "center_node_ids": [node.node_id for node in resolved],
                 "qq_recipient": body.sender_open_id,
@@ -139,8 +188,8 @@ async def qq_command(
     }
     return QQCommandResponse(
         accepted=True,
-        reply=f"已启动{labels[body.action]}任务：{'、'.join(node.title for node in resolved)}",
-        action=body.action,
+        reply=f"已启动{labels[action]}任务：{'、'.join(node.title for node in resolved)}",
+        action=action,
         task_id=task.id,
         node_ids=[node.node_id for node in resolved],
     )
@@ -243,13 +292,14 @@ async def qq_channel_event(
             "awaiting_label": True,
             "source_id": result.source.id,
         }
-    background_tasks.add_task(
-        process_pending_source,
-        result.source.id,
-        result.user.id,
-        graph_store,
-        session_factory,
-    )
+    if get_settings().source_background_processing_enabled:
+        background_tasks.add_task(
+            process_pending_source,
+            result.source.id,
+            result.user.id,
+            graph_store,
+            session_factory,
+        )
     return {
         "accepted": True,
         "paired": False,
@@ -257,6 +307,25 @@ async def qq_channel_event(
         "task_id": result.run.id,
         "task_url": f"http://127.0.0.1:8000/api/v1/tasks/{result.run.id}",
     }
+
+
+@router.post(
+    "/sources/process",
+    dependencies=[Depends(require_internal_token)],
+)
+async def process_source_job(
+    user_id: str,
+    source_id: str,
+    graph_store: GraphStoreDep,
+    session_factory: SessionFactoryDep,
+) -> dict[str, Any]:
+    await process_pending_source(
+        source_id,
+        user_id,
+        graph_store,
+        session_factory,
+    )
+    return {"ok": True, "source_id": source_id}
 
 
 @router.get(

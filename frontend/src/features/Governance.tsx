@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, GitPullRequest, ShieldCheck, X } from "lucide-react";
 
 import { api } from "../api/client";
+import { useI18n } from "../lib/i18n";
 
 export default function Governance() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const pending = useQuery({ queryKey: ["pending"], queryFn: api.pending });
   const refresh = () => {
@@ -46,12 +48,12 @@ export default function Governance() {
       <header className="page-header">
         <div>
           <p className="section-kicker">HUMAN IN THE LOOP</p>
-          <h1>知识治理中心</h1>
-          <p>候选内容只有经过确认或规则校验后，才会进入长期知识图谱。</p>
+          <h1>{t("知识治理中心")}</h1>
+          <p>{t("候选内容只有经过确认或规则校验后，才会进入长期知识图谱。")}</p>
         </div>
         <span className="count-badge">
           {(pending.data?.nodes.length ?? 0) + (pending.data?.relations.length ?? 0)}
-          待处理
+          {t("待处理")}
         </span>
       </header>
 
@@ -60,12 +62,12 @@ export default function Governance() {
           <div className="panel-heading">
             <div>
               <p className="section-kicker">CANDIDATE NODES</p>
-              <h2>候选节点</h2>
+              <h2>{t("候选节点")}</h2>
             </div>
             <ShieldCheck size={18} />
           </div>
           {(pending.data?.nodes.length ?? 0) === 0 ? (
-            <p className="empty-state">没有待审核节点。</p>
+            <p className="empty-state">{t("没有待审核节点。")}</p>
           ) : (
             <div className="review-list">
               {pending.data?.nodes.map((node) => (
@@ -93,20 +95,20 @@ export default function Governance() {
           <div className="panel-heading">
             <div>
               <p className="section-kicker">CANDIDATE RELATIONS</p>
-              <h2>候选关系</h2>
+              <h2>{t("候选关系")}</h2>
             </div>
             <GitPullRequest size={18} />
           </div>
           {(pending.data?.relations.length ?? 0) === 0 ? (
-            <p className="empty-state">没有待审核关系。</p>
+            <p className="empty-state">{t("没有待审核关系。")}</p>
           ) : (
             <div className="review-list">
               {pending.data?.relations.map((relation) => (
                 <article key={relation.relation_id}>
                   <div>
                     <span>{relation.relation_type}</span>
-                    <h3>关系置信度 {Math.round(relation.confidence * 100)}%</h3>
-                    <p>{relation.reason || "尚无人工说明"}</p>
+                    <h3>{t("关系置信度 {score}", { score: `${Math.round(relation.confidence * 100)}%` })}</h3>
+                    <p>{relation.reason || t("尚无人工说明")}</p>
                     <small>
                       {relation.source_node_id.slice(-8)} →{" "}
                       {relation.target_node_id.slice(-8)}
@@ -147,15 +149,16 @@ function DecisionButtons({
   onConfirm: () => void;
   onReject: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="decision-buttons">
       <button className="confirm" onClick={onConfirm} type="button">
         <Check size={15} />
-        确认
+        {t("确认")}
       </button>
       <button className="reject" onClick={onReject} type="button">
         <X size={15} />
-        拒绝
+        {t("拒绝")}
       </button>
     </div>
   );

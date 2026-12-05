@@ -1,4 +1,5 @@
 import json
+import time
 from typing import Any, Protocol
 
 import httpx
@@ -22,6 +23,7 @@ class ChatModel(Protocol):
 
 class LocalAnalyticModel:
     name = "local-analytic"
+    provider = "local"
 
     async def generate_json(
         self,
@@ -30,6 +32,20 @@ class LocalAnalyticModel:
         payload: dict[str, Any],
         privacy_level: PrivacyLevel,
     ) -> dict[str, Any]:
+        started = time.perf_counter()
+        output = self._generate(purpose, payload)
+        output["_provider_meta"] = {
+            "provider": self.provider,
+            "model": self.name,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cost": 0.0,
+            "fallback": True,
+        }
+        return output
+
+    def _generate(self, purpose: str, payload: dict[str, Any]) -> dict[str, Any]:
         center = payload.get("center", {})
         title = center.get("title", "当前灵感")
         summary = center.get("content", "")
@@ -38,6 +54,37 @@ class LocalAnalyticModel:
             return {
                 "goal": f"围绕“{title}”执行 {mode}",
                 "constraints": ["候选先行", "保留理由", "检查反例"],
+            }
+        if purpose == "QQCommandRouter":
+            instruction = str(payload.get("instruction", "")).removeprefix("::")
+            aliases = {
+                "expand": ("发散", "扩展", "展开"),
+                "deepen": ("深化", "深挖", "深入", "拆解"),
+                "critique": ("批判", "批评", "审查", "风险", "反例"),
+                "fusion": ("融合", "合并", "组合"),
+                "research": ("研究", "调研", "生成报告"),
+            }
+            action = next(
+                (
+                    action
+                    for action, words in aliases.items()
+                    if any(word in instruction for word in words)
+                ),
+                "unsupported",
+            )
+            available = payload.get("available_nodes", [])
+            targets = [
+                item.get("title", "")
+                for item in available
+                if isinstance(item, dict)
+                and item.get("title")
+                and str(item["title"]).casefold()
+                in instruction.casefold()
+            ]
+            return {
+                "action": action,
+                "targets": list(dict.fromkeys(targets))[:5],
+                "confidence": 0.78 if action != "unsupported" else 0.95,
             }
         if purpose == "RelationJudge":
             return {
@@ -49,6 +96,44 @@ class LocalAnalyticModel:
             return {
                 "topic": payload.get("proposed_topic", title),
                 "confidence": 0.65,
+            }
+        if purpose == "Researcher":
+            return {
+                "summary": f"围绕“{title}”整理现有证据、主要争议和待验证问题。",
+                "candidates": [
+                    {
+                        "title": f"{title}的验证研究方案",
+                        "content": "定义研究边界、证据来源、验证指标与失败条件。",
+                        "type": "Idea",
+                        "relation_type": "evolves_to",
+                        "confidence": 0.72,
+                    }
+                ],
+                "open_questions": ["哪些证据可以证伪当前判断？"],
+            }
+        if purpose == "NoveltyReviewer":
+            return {
+                "novelty_score": 0.58,
+                "duplicate_risk": 0.35,
+                "reason": "当前方向具有组合价值，但需要与已有节点进一步区分。",
+            }
+        if purpose == "GrowthCritic":
+            return {
+                "continue_growth": True,
+                "max_new_nodes": 1,
+                "reason": "优先验证高价值方向，避免低相关扩展。",
+            }
+        if purpose == "FeasibilityReviewer":
+            return {
+                "feasibility_score": 0.64,
+                "risks": ["验证成本需要控制", "需要明确可观察指标"],
+                "minimum_test": "选择一个真实样本完成一周对照验证。",
+            }
+        if purpose == "CitationVerifier":
+            return {
+                "verified_citations": [],
+                "unverified_claims": [],
+                "note": "本地模式未发起外部检索，仅允许引用用户已有来源。",
             }
         if purpose == "DivergentThinker":
             if mode == "deepen":
@@ -124,6 +209,7 @@ class LocalAnalyticModel:
 
 class OpenAICompatibleModel:
     name = "openai-compatible"
+    provider = "openai_compatible"
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -142,6 +228,7 @@ class OpenAICompatibleModel:
         headers = {"Content-Type": "application/json"}
         if self.settings.ai_api_key:
             headers["Authorization"] = f"Bearer {self.settings.ai_api_key}"
+        started = time.perf_counter()
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
                 f"{self.settings.ai_base_url.rstrip('/')}/chat/completions",
@@ -165,8 +252,20 @@ class OpenAICompatibleModel:
                 },
             )
             response.raise_for_status()
-            content = response.json()["choices"][0]["message"]["content"]
-            return json.loads(content)
+            response_payload = response.json()
+            content = response_payload["choices"][0]["message"]["content"]
+            output = json.loads(content)
+            usage = response_payload.get("usage") or {}
+            output["_provider_meta"] = {
+                "provider": self.provider,
+                "model": self.settings.ai_model,
+                "latency_ms": round((time.perf_counter() - started) * 1000),
+                "input_tokens": int(usage.get("prompt_tokens", 0) or 0),
+                "output_tokens": int(usage.get("completion_tokens", 0) or 0),
+                "cost": 0.0,
+                "fallback": False,
+            }
+            return output
 
 
 def build_chat_model(settings: Settings) -> ChatModel:

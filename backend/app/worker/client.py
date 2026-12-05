@@ -12,6 +12,8 @@ class GraphCommandClient(Protocol):
 
     async def create_relation(self, user_id: str, payload: dict[str, Any]) -> RelationResponse: ...
 
+    async def ingest_source(self, user_id: str, source_id: str) -> None: ...
+
 
 class InternalAPIClient:
     def __init__(self, base_url: str, token: str) -> None:
@@ -48,6 +50,13 @@ class InternalAPIClient:
         )
         response.raise_for_status()
         return RelationResponse.model_validate(response.json())
+
+    async def ingest_source(self, user_id: str, source_id: str) -> None:
+        response = await self.client.post(
+            "/internal/v1/sources/process",
+            params={"user_id": user_id, "source_id": source_id},
+        )
+        response.raise_for_status()
 
     async def close(self) -> None:
         await self.client.aclose()

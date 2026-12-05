@@ -1,7 +1,12 @@
 from fastapi import APIRouter, Request
 
 from app.api.deps import CurrentUser, DatabaseSession, GraphStoreDep
-from app.schemas.graph import RelationCreate, RelationResponse, RelationUpdate
+from app.schemas.graph import (
+    RelationCreate,
+    RelationResponse,
+    RelationUpdate,
+    RelationVersionResponse,
+)
 from app.services.graph_service import GraphService
 
 router = APIRouter(prefix="/relations", tags=["relations"])
@@ -66,4 +71,20 @@ async def reject_relation(
 ) -> RelationResponse:
     return await _service(request, db, user, graph_store).reject_relation(
         relation_id, expected_version
+    )
+
+
+@router.get(
+    "/{relation_id}/history",
+    response_model=list[RelationVersionResponse],
+)
+async def relation_history(
+    relation_id: str,
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> list[RelationVersionResponse]:
+    return await _service(request, db, user, graph_store).relation_history(
+        relation_id
     )

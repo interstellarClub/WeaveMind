@@ -3,12 +3,15 @@ import { CircleOff, Clock3, RotateCcw, SquareKanban } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../api/client";
+import { useI18n, workflowLabelKey } from "../lib/i18n";
 
 const statusLabels: Record<string, string> = {
   queued: "排队中",
   claimed: "已领取",
   running: "执行中",
   retry_waiting: "等待重试",
+  awaiting_user: "等待用户补充",
+  expired: "已过期",
   succeeded: "已完成",
   failed: "失败",
   cancelled: "已取消",
@@ -16,6 +19,7 @@ const statusLabels: Record<string, string> = {
 };
 
 export default function Tasks() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState("");
   const tasks = useQuery({
@@ -48,10 +52,10 @@ export default function Tasks() {
       <header className="page-header">
         <div>
           <p className="section-kicker">DURABLE JOBS</p>
-          <h1>任务中心</h1>
-          <p>任务由持久 Job 表驱动，刷新页面或重启 API 后仍可查询阶段与结果。</p>
+          <h1>{t("任务中心")}</h1>
+          <p>{t("任务由持久 Job 表驱动，刷新页面或重启 API 后仍可查询阶段与结果。")}</p>
         </div>
-        <span className="count-badge">{tasks.data?.length ?? 0} 个任务</span>
+        <span className="count-badge">{t("{count} 个任务", { count: tasks.data?.length ?? 0 })}</span>
       </header>
 
       <div className="task-layout">
@@ -59,7 +63,7 @@ export default function Tasks() {
           <div className="panel-heading">
             <div>
               <p className="section-kicker">QUEUE</p>
-              <h2>全部任务</h2>
+              <h2>{t("全部任务")}</h2>
             </div>
             <SquareKanban size={18} />
           </div>
@@ -73,14 +77,14 @@ export default function Tasks() {
               >
                 <TaskIcon status={task.status} />
                 <div>
-                  <strong>{task.type}</strong>
-                  <span>{new Date(task.created_at).toLocaleString("zh-CN")}</span>
+                  <strong>{t(workflowLabelKey(task.type))}</strong>
+                  <span>{new Date(task.created_at).toLocaleString()}</span>
                 </div>
                 <StatusBadge status={task.status} />
               </button>
             ))}
             {(tasks.data?.length ?? 0) === 0 && (
-              <p className="empty-state">还没有任务。可从 AI 工作台启动一次探索。</p>
+              <p className="empty-state">{t("还没有任务。可从 AI 工作台启动一次探索。")}</p>
             )}
           </div>
         </section>
@@ -95,8 +99,8 @@ export default function Tasks() {
           ) : (
             <div className="empty-detail">
               <Clock3 size={24} />
-              <h2>选择任务查看阶段</h2>
-              <p>这里会显示 DAG 步骤、重试记录和任务事件。</p>
+              <h2>{t("选择任务查看阶段")}</h2>
+              <p>{t("这里会显示 DAG 步骤、重试记录和任务事件。")}</p>
             </div>
           )}
         </section>
@@ -114,6 +118,7 @@ function TaskDetail({
   onCancel: () => void;
   onRetry: () => void;
 }) {
+  const { t } = useI18n();
   const terminal = ["succeeded", "failed", "cancelled", "dead_letter"].includes(
     task.status,
   );
@@ -122,17 +127,17 @@ function TaskDetail({
       <div className="panel-heading">
         <div>
           <p className="section-kicker">{task.id}</p>
-          <h2>{task.type} 工作流</h2>
+          <h2>{t("{type} 工作流", { type: t(workflowLabelKey(task.type)) })}</h2>
         </div>
         <StatusBadge status={task.status} />
       </div>
       <div className="task-result">
-        <span>结果摘要</span>
+        <span>{t("结果摘要")}</span>
         <p>
           {String(
             task.result_json.summary ||
               task.last_error_summary ||
-              (terminal ? "没有结果摘要" : "任务正在推进…"),
+              (terminal ? t("没有结果摘要") : t("任务正在推进…")),
           )}
         </p>
       </div>
@@ -149,20 +154,20 @@ function TaskDetail({
           </li>
         ))}
         {task.steps.length === 0 && (
-          <li className="muted-step">Worker 领取任务后会创建 DAG 步骤。</li>
+          <li className="muted-step">{t("Worker 领取任务后会创建 DAG 步骤。")}</li>
         )}
       </ol>
       <div className="task-actions">
         {!terminal && (
           <button className="secondary-button" onClick={onCancel} type="button">
             <CircleOff size={15} />
-            取消任务
+            {t("取消任务")}
           </button>
         )}
         {["failed", "cancelled", "dead_letter"].includes(task.status) && (
           <button className="primary-button" onClick={onRetry} type="button">
             <RotateCcw size={15} />
-            重新排队
+            {t("重新排队")}
           </button>
         )}
       </div>
@@ -171,7 +176,12 @@ function TaskDetail({
 }
 
 function StatusBadge({ status }: { status: string }) {
-  return <span className={`task-status ${status}`}>{statusLabels[status] ?? status}</span>;
+  const { t } = useI18n();
+  return (
+    <span className={`task-status ${status}`}>
+      {t(statusLabels[status] ?? status)}
+    </span>
+  );
 }
 
 function TaskIcon({ status }: { status: string }) {

@@ -3,12 +3,14 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DatabaseSession, GraphStoreDep
 from app.repositories.sql.models import TaskEvent
+from app.schemas.growth import GrowthSuppressionResponse
 from app.schemas.quality import (
     QualityEvent,
     QualityRelation,
     QualitySummaryResponse,
 )
 from app.services.graph_service import GraphService
+from app.services.growth_service import GrowthService
 
 router = APIRouter(prefix="/quality", tags=["quality"])
 
@@ -71,3 +73,27 @@ async def quality_summary(
             for event in event_rows
         ],
     )
+
+
+@router.get(
+    "/suppressed",
+    response_model=list[GrowthSuppressionResponse],
+)
+async def quality_suppressed(
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[GrowthSuppressionResponse]:
+    graph = GraphService(
+        graph_store,
+        db,
+        user,
+        request_id=request.state.request_id,
+    )
+    service = GrowthService(db, graph, user)
+    return [
+        GrowthSuppressionResponse.model_validate(item, from_attributes=True)
+        for item in await service.suppressed(limit=limit)
+    ]

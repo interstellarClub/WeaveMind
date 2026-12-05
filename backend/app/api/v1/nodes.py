@@ -3,13 +3,16 @@ from fastapi import APIRouter, Request, Response
 from app.api.deps import CurrentUser, DatabaseSession, GraphStoreDep
 from app.schemas.graph import (
     MergeNodesRequest,
+    NodeActivityResponse,
     NodeCreate,
     NodeResponse,
+    NodeRollbackRequest,
     NodeUpdate,
     RelationResponse,
     SplitNodeRequest,
 )
 from app.schemas.task import AITaskCreate, NodeActionCreate, TaskResponse
+from app.schemas.topic import NodeTopicAssignment
 from app.services.autonomy_service import AutonomyService
 from app.services.graph_service import GraphService
 from app.services.task_service import TaskService
@@ -185,3 +188,42 @@ async def node_action(
         idempotency_key=None,
     )
     return task
+
+
+@router.patch("/{node_id}/topics", response_model=NodeResponse)
+async def assign_node_topics(
+    node_id: str,
+    payload: NodeTopicAssignment,
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> NodeResponse:
+    graph = _service(request, db, user, graph_store)
+    return await TopicService(graph).assign_topics(node_id, payload)
+
+
+@router.get("/{node_id}/activity", response_model=NodeActivityResponse)
+async def node_activity(
+    node_id: str,
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> NodeActivityResponse:
+    return await _service(request, db, user, graph_store).node_activity(node_id)
+
+
+@router.post("/{node_id}/rollback", response_model=NodeResponse)
+async def rollback_node(
+    node_id: str,
+    payload: NodeRollbackRequest,
+    request: Request,
+    db: DatabaseSession,
+    user: CurrentUser,
+    graph_store: GraphStoreDep,
+) -> NodeResponse:
+    return await _service(request, db, user, graph_store).rollback_node(
+        node_id,
+        payload,
+    )

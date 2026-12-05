@@ -22,5 +22,14 @@ class CommitmentResponse(BaseModel):
     description: str
     due_at: datetime | None
     status: str
+    reminder_sent_at: datetime | None = None
+    last_revisit_at: datetime | None = None
+    revisit_count: int = 0
+    last_revisit_note: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class CommitmentRevisitRequest(BaseModel):
+    note: str = Field(min_length=1, max_length=5000)
+    status: str = Field(default="in_progress", max_length=24)

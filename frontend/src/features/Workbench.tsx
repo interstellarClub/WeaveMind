@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 
 import { api } from "../api/client";
+import { useI18n } from "../lib/i18n";
 import type { TaskType } from "../types";
 import EventTimeline from "./EventTimeline";
 
@@ -27,6 +28,7 @@ const actions: {
 ];
 
 export default function Workbench() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [selectedNode, setSelectedNode] = useState("");
   const [instruction, setInstruction] = useState("围绕当前节点寻找值得验证的方向");
@@ -53,11 +55,13 @@ export default function Workbench() {
       <header className="page-header">
         <div>
           <p className="section-kicker">AGENT DAG WORKBENCH</p>
-          <h1>AI 工作台</h1>
-          <p>以当前节点为上下文启动持久任务。所有产出先成为候选，不会直接污染正式知识。</p>
+          <h1>{t("AI 工作台")}</h1>
+          <p>{t("以当前节点为上下文启动持久任务。所有产出先成为候选，不会直接污染正式知识。")}</p>
         </div>
         <span className="count-badge">
-          {tasks.data?.filter((task) => task.status === "queued").length ?? 0} 排队
+          {t("{count} 排队", {
+            count: tasks.data?.filter((task) => task.status === "queued").length ?? 0,
+          })}
         </span>
       </header>
 
@@ -66,12 +70,12 @@ export default function Workbench() {
           <div className="panel-heading">
             <div>
               <p className="section-kicker">CONTEXT</p>
-              <h2>选择中心灵感</h2>
+              <h2>{t("选择中心灵感")}</h2>
             </div>
             <CircleDot size={18} />
           </div>
           <label>
-            中心节点
+            {t("中心节点")}
             <select
               value={selectedNode || activeNode?.node_id || ""}
               onChange={(event) => setSelectedNode(event.target.value)}
@@ -90,7 +94,7 @@ export default function Workbench() {
             </div>
           )}
           <label>
-            研究目标
+            {t("研究目标")}
             <textarea
               rows={4}
               value={instruction}
@@ -98,14 +102,18 @@ export default function Workbench() {
             />
           </label>
           {create.error && <p className="form-error">{create.error.message}</p>}
-          {createdTask && <p className="success-note">任务已创建：{createdTask.slice(-10)}</p>}
+          {createdTask && (
+            <p className="success-note">
+              {t("任务已创建：{id}", { id: createdTask.slice(-10) })}
+            </p>
+          )}
         </section>
 
         <section className="panel action-panel">
           <div className="panel-heading">
             <div>
               <p className="section-kicker">CHOOSE A DAG</p>
-              <h2>启动工作流</h2>
+              <h2>{t("启动工作流")}</h2>
             </div>
             <Zap size={18} />
           </div>
@@ -118,8 +126,8 @@ export default function Workbench() {
                 type="button"
               >
                 <Icon size={20} />
-                <strong>{label}</strong>
-                <span>{detail}</span>
+                <strong>{t(label)}</strong>
+                <span>{t(detail)}</span>
               </button>
             ))}
           </div>

@@ -16,6 +16,7 @@ import Topics from "./features/Topics";
 import UnifiedGraphWorkspace from "./features/UnifiedGraphWorkspace";
 import Workbench from "./features/Workbench";
 import { useEventStream } from "./hooks/useEventStream";
+import { useI18n } from "./lib/i18n";
 
 const validViews: View[] = [
   "dashboard",
@@ -39,6 +40,7 @@ function initialView(): View {
 
 export default function App() {
   const queryClient = useQueryClient();
+  const { t } = useI18n();
   const [view, setView] = useState<View>(initialView);
   const me = useQuery({
     queryKey: ["me"],
@@ -70,7 +72,7 @@ export default function App() {
   };
 
   if (me.isPending) {
-    return <div className="app-loading">正在连接本地知识空间…</div>;
+    return <div className="app-loading">{t("正在连接本地知识空间…")}</div>;
   }
   if (me.isError) {
     if (me.error instanceof ApiError && me.error.status === 401) {
@@ -82,7 +84,11 @@ export default function App() {
         />
       );
     }
-    return <div className="app-loading">无法连接后端：{me.error.message}</div>;
+    return (
+      <div className="app-loading">
+        {t("无法连接后端：{message}", { message: me.error.message })}
+      </div>
+    );
   }
   if (!me.data) return null;
 
@@ -111,17 +117,17 @@ export default function App() {
           />
         )}
         {view === "graph" && <UnifiedGraphWorkspace onNavigate={navigate} />}
-        {view === "quality" && <Settings initialSection="quality" />}
+        {view === "quality" && <Settings initialSection="quality" user={me.data} />}
         {view === "topics" && <Topics />}
         {view === "materials" && <Materials />}
-        {view === "growth" && <Settings initialSection="growth" />}
+        {view === "growth" && <Settings initialSection="growth" user={me.data} />}
         {view === "timeline" && (
           <div className="page">
             <header className="page-header">
               <div>
                 <p className="section-kicker">EVIDENCE LOG</p>
-                <h1>演化时间线</h1>
-                <p>每一次图谱变化都来自持久化后端事件。</p>
+                <h1>{t("演化时间线")}</h1>
+                <p>{t("每一次图谱变化都来自持久化后端事件。")}</p>
               </div>
             </header>
             <EventTimeline />
@@ -131,7 +137,7 @@ export default function App() {
         {view === "workbench" && <Workbench />}
         {view === "tasks" && <Tasks />}
         {view === "reports" && <Reports />}
-        {view === "settings" && <Settings />}
+        {view === "settings" && <Settings user={me.data} />}
       </main>
     </div>
   );

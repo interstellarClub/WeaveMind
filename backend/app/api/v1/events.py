@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import CurrentUser, DatabaseSession
@@ -16,6 +16,7 @@ async def stream_events(
     db: DatabaseSession,
     user: CurrentUser,
     after: int = Query(default=0, ge=0),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
 ) -> StreamingResponse:
     service = EventService(
         db,
@@ -24,7 +25,11 @@ async def stream_events(
     )
 
     async def generate() -> AsyncIterator[str]:
-        last_sequence = after
+        try:
+            header_sequence = int(last_event_id or 0)
+        except ValueError:
+            header_sequence = 0
+        last_sequence = max(after, header_sequence)
         queue = GLOBAL_EVENT_BROKER.register()
         try:
             for event in await service.list_after(last_sequence):
